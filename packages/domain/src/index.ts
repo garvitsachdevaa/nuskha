@@ -26,6 +26,18 @@ export {
   type GovMetrics,
 } from './gov-stats';
 export {
+  recordRadarEvent,
+  detectAlerts,
+  radarCells,
+  radarConfig,
+  updateAlertStatus,
+  allowedAlertTransitions,
+  ageBandOf,
+  areaCodeOf,
+  isRadarCluster,
+  type RadarCell,
+} from './radar';
+export {
   recordConsent,
   hasConsent,
   type ConsentType,

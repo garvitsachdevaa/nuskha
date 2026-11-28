@@ -3,18 +3,9 @@
 //   tsx src/seed.ts --if-empty -> do nothing if any Booth exists (used by docker on every `up`)
 import bcrypt from 'bcryptjs';
 import { prisma, type Sex } from './index';
+import { isoWeek, radarWarmupOffsetsDays, WARMUP_AGE_BANDS } from './radar-warmup';
 
 const DAY = 24 * 60 * 60 * 1000;
-
-/** ISO-8601 week label, e.g. "2026-W48". */
-export function isoWeek(d: Date): string {
-  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const dayNum = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((t.getTime() - yearStart.getTime()) / DAY + 1) / 7);
-  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
-}
 
 async function wipe() {
   // Children before parents.
@@ -120,21 +111,18 @@ async function seed() {
   });
 
   // --- Radar warm-up (anonymised; no patient link, R13) ---
-  // Current window (last 7 days): 5 FEVER_RASH events over the last 5 days.
-  // Baseline: 3 events in each of the 4 previous 7-day windows → baseline mean 3.
-  // Observed 5 / 3 = 1.67 < 2.0 → no alert yet; a 6th live case gives 6/3 = 2.0 → alert (G8).
+  // 5 FEVER_RASH events this week vs a baseline of 3/week → 1.67x, no alert yet;
+  // the 6th live case makes it 2.0x → alert (G8). See radar-warmup.ts.
   const now = Date.now();
-  const ageBands = ['15-29', '30-44', '45-59', '5-14', '60+'];
   const sexes: Sex[] = ['MALE', 'FEMALE'];
-  const offsetsDays: number[] = [0.5, 1.5, 2.5, 3.5, 4.5];
-  for (let w = 1; w <= 4; w++) offsetsDays.push(w * 7 + 1, w * 7 + 3, w * 7 + 5);
+  const offsetsDays = radarWarmupOffsetsDays();
   await prisma.radarEvent.createMany({
     data: offsetsDays.map((d, i) => {
       const at = new Date(now - d * DAY);
       return {
         state: kothapalli.state, district: kothapalli.district, block: kothapalli.block,
         villageCode: kothapalli.villageCode, cluster: 'FEVER_RASH',
-        ageBand: ageBands[i % ageBands.length]!, sex: sexes[i % sexes.length]!,
+        ageBand: WARMUP_AGE_BANDS[i % WARMUP_AGE_BANDS.length]!, sex: sexes[i % sexes.length]!,
         week: isoWeek(at), createdAt: at,
       };
     }),
