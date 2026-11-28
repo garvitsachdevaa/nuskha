@@ -1,0 +1,6 @@
+{
+  "version": "0.1-demo",
+  "languagesEnabled": ["hi-IN", "te-IN", "en-IN"],
+  "voiceCloneEnabled": false,
+  "otpRequired": false
+}

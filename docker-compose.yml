@@ -1,0 +1,98 @@
+name: nuskha
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://nuskha:nuskha@db:5432/nuskha
+  AUTH_SECRET: ${AUTH_SECRET:-dev-only-insecure-secret-change-me-000000}
+  APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+  STORAGE_DIR: /repo/storage
+  DEMO_MODE: ${DEMO_MODE:-true}
+  REALTIME_PORT: 4001
+  REALTIME_INTERNAL_URL: http://worker:4001
+  PUBLIC_REALTIME_URL: ${PUBLIC_REALTIME_URL:-http://localhost:4001}
+  INTERNAL_SECRET: ${INTERNAL_SECRET:-dev-only-internal-secret}
+  STT_PROVIDER: ${STT_PROVIDER:-auto}
+  TTS_PROVIDER: ${TTS_PROVIDER:-auto}
+  TRANSLATE_PROVIDER: ${TRANSLATE_PROVIDER:-auto}
+  LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+  OCR_PROVIDER: ${OCR_PROVIDER:-auto}
+  TELEPHONY_PROVIDER: ${TELEPHONY_PROVIDER:-auto}
+  DEVICE_PROVIDER: ${DEVICE_PROVIDER:-manual}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LLM_MODEL_SMART: ${LLM_MODEL_SMART:-gpt-5}
+  LLM_MODEL_FAST: ${LLM_MODEL_FAST:-gpt-5-mini}
+  OPENAI_STT_MODEL: ${OPENAI_STT_MODEL:-gpt-4o-transcribe}
+  OPENAI_TTS_MODEL: ${OPENAI_TTS_MODEL:-gpt-4o-mini-tts}
+  OPENAI_TTS_VOICE: ${OPENAI_TTS_VOICE:-alloy}
+  SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+  SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-saarika:v2.5}
+  SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v3}
+  SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-}
+  SARVAM_TRANSLATE_MODEL: ${SARVAM_TRANSLATE_MODEL:-sarvam-translate:v1}
+  ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+  ELEVENLABS_TTS_MODEL: ${ELEVENLABS_TTS_MODEL:-eleven_multilingual_v2}
+  ELEVENLABS_STT_MODEL: ${ELEVENLABS_STT_MODEL:-scribe_v1}
+  ELEVENLABS_VOICE_ID_HI: ${ELEVENLABS_VOICE_ID_HI:-}
+  ELEVENLABS_VOICE_ID_TE: ${ELEVENLABS_VOICE_ID_TE:-}
+  EXOTEL_SID: ${EXOTEL_SID:-}
+  EXOTEL_TOKEN: ${EXOTEL_TOKEN:-}
+  EXOTEL_CALLER_ID: ${EXOTEL_CALLER_ID:-}
+  TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+  TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+  TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
+  SLA_MINUTES: ${SLA_MINUTES:-15}
+  ACCESS_HOURS: ${ACCESS_HOURS:-24}
+  ACCESS_GRACE_MINUTES: ${ACCESS_GRACE_MINUTES:-30}
+  RADAR_WINDOW_DAYS: ${RADAR_WINDOW_DAYS:-7}
+  RADAR_RATIO_THRESHOLD: ${RADAR_RATIO_THRESHOLD:-2.0}
+  RADAR_K_MIN: ${RADAR_K_MIN:-5}
+  DEMO_OTP: ${DEMO_OTP:-123456}
+  STT_CONFIDENCE_THRESHOLD: ${STT_CONFIDENCE_THRESHOLD:-0.7}
+  MAX_QUESTIONS: ${MAX_QUESTIONS:-12}
+  HISTORY_SKIP_MONTHS: ${HISTORY_SKIP_MONTHS:-12}
+  MISSED_DOSE_ALERT_N: ${MISSED_DOSE_ALERT_N:-3}
+  MOCK_STT_TEXT: ${MOCK_STT_TEXT:-I have chest burning for three days}
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: nuskha
+      POSTGRES_PASSWORD: nuskha
+      POSTGRES_DB: nuskha
+    ports: ["5432:5432"]
+    volumes: [nuskha_pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nuskha -d nuskha"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    command: ["pnpm", "--filter", "@nuskha/db", "run", "deploy-and-seed"]
+    environment: *app-env
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    command: ["pnpm", "--filter", "@nuskha/web", "start"]
+    environment: *app-env
+    ports: ["3000:3000"]
+    volumes: [nuskha_storage:/repo/storage]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    command: ["pnpm", "--filter", "@nuskha/worker", "start"]
+    environment: *app-env
+    ports: ["4001:4001"]
+    volumes: [nuskha_storage:/repo/storage]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  nuskha_pg: {}
+  nuskha_storage: {}
