@@ -215,6 +215,27 @@ export function postConfirmationVoice(
   }>(`/api/booth/sessions/${id}/confirmation/voice`, { method: 'POST', body: form });
 }
 
+export function submitCase(id: string) {
+  return fetchJson<{
+    ok: true;
+    caseId: string;
+    urgency: 'EMERGENCY' | 'PRIORITY' | 'ROUTINE';
+    specialty: string;
+    etaMinutes: number;
+    state: string;
+  }>(`/api/booth/sessions/${id}/submit`, { method: 'POST' });
+}
+
+export function postAnswer(id: string, qaId: string, audio: Blob) {
+  const form = new FormData();
+  form.append('qaId', qaId);
+  form.append('audio', audio, 'answer.webm');
+  return fetchJson<{ ok: true; qaId: string; transcript: string; answerEn: string }>(
+    `/api/booth/sessions/${id}/answer`,
+    { method: 'POST', body: form },
+  );
+}
+
 /** Minimal status shape we care about on the kiosk. */
 export type BoothStatus = {
   keys: { key: string; feature: string; set: boolean }[];

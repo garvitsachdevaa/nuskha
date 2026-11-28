@@ -10,6 +10,7 @@ import { OperatorPanel } from '@/components/booth/OperatorPanel';
 import { ReportScreen } from '@/components/booth/ReportScreen';
 import { TalkScreen } from '@/components/booth/TalkScreen';
 import { VitalsScreen } from '@/components/booth/VitalsScreen';
+import { WaitingScreen } from '@/components/booth/WaitingScreen';
 import { fetchStatus, hasSpeechKey } from '@/components/booth/api';
 import { BoothI18nProvider } from '@/components/booth/i18n-context';
 
@@ -114,13 +115,29 @@ export function KioskFlow({
         onConfirmed={() => setState('CASE_SUBMITTED')}
       />
     );
+  } else if (
+    state === 'CASE_SUBMITTED' ||
+    state === 'WAITING_FOR_DOCTOR' ||
+    state === 'LIVE_CONSULT'
+  ) {
+    body = (
+      <WaitingScreen
+        sessionId={sessionId}
+        state={state}
+        onRxReady={() => setState('RX_READY')}
+      />
+    );
+  } else if (state === 'RX_READY' || state === 'FOLLOWUP_OPT_IN') {
+    body = (
+      <main className="mx-auto flex min-h-[80vh] max-w-xl flex-col items-center justify-center gap-6 p-10 text-center">
+        <h2 className="text-5xl font-bold">🖨️ Prescription printed</h2>
+        <p className="text-neutral-600">A follow-up call will come to your phone shortly.</p>
+      </main>
+    );
   } else {
     body = (
       <main className="mx-auto flex min-h-[80vh] max-w-xl flex-col items-center justify-center gap-6 p-10 text-center">
         <h2 className="text-4xl font-bold">{state.replace(/_/g, ' ')}</h2>
-        <p className="text-neutral-600">
-          This screen is coming in D8. The APIs for this state are live.
-        </p>
       </main>
     );
   }
