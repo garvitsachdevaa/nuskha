@@ -14,6 +14,18 @@ export {
   type AccessRequestScript,
 } from './access';
 export {
+  doctorRows,
+  boothRows,
+  govMetrics,
+  startOfTodayIST,
+  median,
+  isSlaBreach,
+  ACTIVE_CASE_STATUSES,
+  type DoctorRow,
+  type BoothRow,
+  type GovMetrics,
+} from './gov-stats';
+export {
   recordConsent,
   hasConsent,
   type ConsentType,
