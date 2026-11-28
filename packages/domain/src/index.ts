@@ -21,11 +21,15 @@ export {
   startOfTodayIST,
   median,
   isSlaBreach,
+  teachBackOutcome,
+  countsByDay,
+  istDateKey,
   ACTIVE_CASE_STATUSES,
   type DoctorRow,
   type BoothRow,
   type GovMetrics,
 } from './gov-stats';
+export { verifyPrescription, type VerifiedRx } from './verify';
 export {
   patientProfile,
   patientToday,

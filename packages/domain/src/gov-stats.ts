@@ -1,6 +1,7 @@
 // Government dashboard data (doctors, booths, metrics). OWNER: Garvit.
 // R13: aggregates only. These builders never select patient fields, so no patient identifier can leak.
 import { prisma, type CaseStatus } from '@nuskha/db';
+import { TEACHBACK_STEP_PREFIX } from '@nuskha/contracts';
 import { DAY, MINUTE as MIN, startOfTodayIST } from './time';
 
 export { startOfTodayIST }; // "today" on gov screens means the Indian day
@@ -113,6 +114,43 @@ export async function boothRows(now: Date = new Date()): Promise<BoothRow[]> {
   });
 }
 
+/** IST calendar date "YYYY-MM-DD" of a moment. */
+export function istDateKey(d: Date): string {
+  return new Date(d.getTime() + 330 * MIN).toISOString().slice(0, 10);
+}
+
+/** Counts per IST day for the last `days` days (oldest first, zero-filled). */
+export function countsByDay(dates: Date[], now: Date, days: number): { date: string; count: number }[] {
+  const today = startOfTodayIST(now);
+  const keys = Array.from({ length: days }, (_, i) => istDateKey(new Date(today.getTime() - (days - 1 - i) * DAY)));
+  const counts = new Map(keys.map((k) => [k, 0]));
+  for (const d of dates) {
+    const k = istDateKey(d);
+    if (counts.has(k)) counts.set(k, counts.get(k)! + 1);
+  }
+  return keys.map((date) => ({ date, count: counts.get(date)! }));
+}
+
+/**
+ * Teach-back outcome of one RX_EXPLAIN call, from CallLog.responses (see CallResponse in contracts).
+ * PASS if any teach-back step was CORRECT; FAIL if teach-back was attempted but never correct;
+ * null if the call never reached teach-back (hung up, no answer).
+ */
+export function teachBackOutcome(responses: unknown): 'PASS' | 'FAIL' | null {
+  if (!Array.isArray(responses)) return null;
+  const tb = responses.filter(
+    (r): r is { stepId: string; result: string } =>
+      !!r && typeof r === 'object' &&
+      typeof (r as { stepId?: unknown }).stepId === 'string' &&
+      (r as { stepId: string }).stepId.startsWith(TEACHBACK_STEP_PREFIX) &&
+      typeof (r as { result?: unknown }).result === 'string',
+  );
+  if (tb.length === 0) return null;
+  return tb.some((r) => r.result.toUpperCase() === 'CORRECT') ? 'PASS' : 'FAIL';
+}
+
+const rate = (num: number, den: number) => (den ? Math.round((num / den) * 1000) / 10 : null); // % with 1 decimal
+
 export type GovMetrics = {
   consultsToday: number;
   emergenciesToday: number;
@@ -120,21 +158,41 @@ export type GovMetrics = {
   slaBreachesToday: number;
   doctors: { verified: number; available: number; total: number };
   booths: { online: number; total: number };
+  /** Last 7 days: explanation calls that reached teach-back, and how many patients restated it correctly. */
+  teachBack: { calls: number; passed: number; ratePct: number | null };
+  /** Last 7 days: due reminders answered "taken" vs missed. */
+  reminders: { taken: number; missed: number; ratePct: number | null };
+  /** Last 14 IST days, oldest first. */
+  consultsPerDay: { date: string; count: number }[];
 };
 
 export async function govMetrics(now: Date = new Date()): Promise<GovMetrics> {
   const today = startOfTodayIST(now);
-  const [cases, doctors, booths] = await Promise.all([
+  const weekAgo = new Date(now.getTime() - 7 * DAY);
+  const fortnight = new Date(today.getTime() - 13 * DAY);
+  const [cases, recentCaseDates, doctors, booths, calls, reminders] = await Promise.all([
     prisma.case.findMany({
       where: { createdAt: { gte: today } },
       select: { urgency: true, createdAt: true, assignedAt: true, openedAt: true, slaDueAt: true },
     }),
+    prisma.case.findMany({ where: { createdAt: { gte: fortnight } }, select: { createdAt: true } }),
     prisma.doctor.findMany({ select: { verified: true, available: true } }),
     prisma.booth.findMany({ select: { status: true } }),
+    prisma.callLog.findMany({ where: { type: 'RX_EXPLAIN', createdAt: { gte: weekAgo } }, select: { responses: true } }),
+    prisma.reminder.groupBy({
+      by: ['status'],
+      where: { dueAt: { gte: weekAgo, lte: now }, status: { in: ['TAKEN', 'MISSED'] } },
+      _count: { _all: true },
+    }),
   ]);
   const toDoctor = cases
     .map((c) => (c.openedAt ? (c.openedAt.getTime() - c.createdAt.getTime()) / MIN : null))
     .filter((m): m is number => m !== null);
+  const outcomes = calls.map((c) => teachBackOutcome(c.responses)).filter((o) => o !== null);
+  const passed = outcomes.filter((o) => o === 'PASS').length;
+  const taken = reminders.find((r) => r.status === 'TAKEN')?._count._all ?? 0;
+  const missed = reminders.find((r) => r.status === 'MISSED')?._count._all ?? 0;
+
   return {
     consultsToday: cases.length,
     emergenciesToday: cases.filter((c) => c.urgency === 'EMERGENCY').length,
@@ -146,5 +204,8 @@ export async function govMetrics(now: Date = new Date()): Promise<GovMetrics> {
       total: doctors.length,
     },
     booths: { online: booths.filter((b) => b.status === 'ONLINE').length, total: booths.length },
+    teachBack: { calls: outcomes.length, passed, ratePct: rate(passed, outcomes.length) },
+    reminders: { taken, missed, ratePct: rate(taken, taken + missed) },
+    consultsPerDay: countsByDay(recentCaseDates.map((c) => c.createdAt), now, 14),
   };
 }
