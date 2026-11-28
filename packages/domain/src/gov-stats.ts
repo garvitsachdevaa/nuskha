@@ -1,18 +1,10 @@
 // Government dashboard data (doctors, booths, metrics). OWNER: Garvit.
 // R13: aggregates only. These builders never select patient fields, so no patient identifier can leak.
 import { prisma, type CaseStatus } from '@nuskha/db';
+import { DAY, MINUTE as MIN, startOfTodayIST } from './time';
 
+export { startOfTodayIST }; // "today" on gov screens means the Indian day
 export const ACTIVE_CASE_STATUSES: CaseStatus[] = ['ASSIGNED', 'IN_REVIEW', 'LIVE_CONSULT', 'RX_DRAFTED'];
-const MIN = 60_000;
-const DAY = 24 * 60 * MIN;
-const IST_OFFSET = 330 * MIN; // India Standard Time, UTC+05:30
-
-/** Midnight today in India (IST), as a UTC Date. "Today" on gov screens means the Indian day. */
-export function startOfTodayIST(now: Date = new Date()): Date {
-  const ist = new Date(now.getTime() + IST_OFFSET);
-  const midnightIstAsUtc = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate());
-  return new Date(midnightIstAsUtc - IST_OFFSET);
-}
 
 export function median(values: number[]): number | null {
   if (values.length === 0) return null;

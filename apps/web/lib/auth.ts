@@ -32,6 +32,14 @@ export type Role = StaffRole | 'PATIENT';
  *   auth.session ...
  * No session → 401. Wrong role → 403. No roles given → any logged-in user.
  */
+/** For patient-only routes: the logged-in patient's id, or a 401/403 Response. */
+export async function requirePatient(): Promise<{ patientId: string } | Response> {
+  const auth = await requireRole('PATIENT');
+  if (auth instanceof Response) return auth;
+  if (auth.session.kind !== 'patient') return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
+  return { patientId: auth.session.patientId };
+}
+
 export async function requireRole(...roles: Role[]): Promise<{ session: Session } | Response> {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });

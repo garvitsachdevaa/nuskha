@@ -9,6 +9,7 @@ export {
   revokeAccess,
   requestAccess,
   answerAccessRequest,
+  patientAccessList,
   accessHours,
   accessGraceMinutes,
   type AccessRequestScript,
@@ -25,6 +26,22 @@ export {
   type BoothRow,
   type GovMetrics,
 } from './gov-stats';
+export {
+  patientProfile,
+  patientToday,
+  markReminderTaken,
+  patientHistory,
+  patientReminderPlans,
+  setPlanActive,
+  moveReminderSlot,
+  bookingSlots,
+  createAppointment,
+  upcomingAppointments,
+  BOOKING_TIMES,
+  NOT_SURE,
+  type TodayItem,
+} from './patient';
+export { istHHMM, istAt, isHHMM, DAY, MINUTE } from './time';
 export {
   recordRadarEvent,
   detectAlerts,
