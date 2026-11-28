@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EN, doseCount, labelsFor, slotsOf } from './labels';
+import { EN, EN_LABEL_TEMPLATES, doseCount, labelsFor, slotsOf } from './labels';
 
 describe('print labels and dosing icons', () => {
   it('maps frequency to morning/afternoon/night slots', () => {
@@ -22,5 +22,14 @@ describe('print labels and dosing icons', () => {
   });
   it('never tells the patient they need not come back (R7)', () => {
     for (const L of [EN, labelsFor('hi-IN')!, labelsFor('te-IN')!]) expect(L.followUp(3).toLowerCase()).not.toMatch(/no need/);
+  });
+
+  it('other languages use the labels translated at signing; English if none were saved', () => {
+    const snap = { ...EN_LABEL_TEMPLATES, howToTake: 'কীভাবে খাবেন', followUp: '{n} দিন পরে আবার ডাক্তার দেখান।' };
+    const L = labelsFor('bn-IN', snap)!;
+    expect(L.howToTake).toBe('কীভাবে খাবেন');
+    expect(L.followUp(7)).toBe('7 দিন পরে আবার ডাক্তার দেখান।');
+    expect(labelsFor('bn-IN', null)).toBeNull();
+    expect(labelsFor('te-IN', snap)!.howToTake).toBe('ఎలా వేసుకోవాలి'); // reviewed table wins
   });
 });

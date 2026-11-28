@@ -131,6 +131,35 @@ export function mentionedIn(transcript: string, name: string | null | undefined)
   return false;
 }
 
+/** Exact (normalised, whole-word) mention, for text an AI wrote; no edit-distance slack. */
+export function mentionedExactly(text: string, name: string): boolean {
+  const target = normaliseName(name);
+  if (!target) return false;
+  return ` ${normaliseName(text)} `.includes(` ${target} `);
+}
+
+/**
+ * R1/R5: a finder that returns a catalog medicine name mentioned in a text that is NOT part of this
+ * prescription (its generics, brands and doctor-listed alternatives, plus every catalog alias of those).
+ * Uses exact matching: fuzzy matching is for speech transcripts, and here it caused false alarms
+ * (e.g. the alternative "Pantocid" is within 2 edits of the generic "antacid").
+ */
+export function unexpectedMedicineFinder(
+  items: { medicineGeneric: string; medicineBrand: string | null; allowedAlternatives: string[] }[],
+): (text: string) => string | null {
+  const allowed = new Set<string>();
+  for (const i of items) {
+    for (const n of [i.medicineGeneric, i.medicineBrand, ...i.allowedAlternatives]) {
+      if (!n) continue;
+      allowed.add(normaliseName(n));
+      const m = matchMedicine(n);
+      if (m) [m.medicine.generic, ...m.medicine.brands].forEach((x) => allowed.add(normaliseName(x)));
+    }
+  }
+  const others = allMedicineNames().filter((n) => !allowed.has(normaliseName(n)));
+  return (text: string) => others.find((n) => mentionedExactly(text, n)) ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // Dictation guards (second line of defence for R1/R5 after the structurer prompt)
 // ---------------------------------------------------------------------------

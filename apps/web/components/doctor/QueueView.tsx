@@ -159,6 +159,9 @@ export function QueueView() {
               {me.available ? '● Available' : '○ Unavailable'}
             </button>
           )}
+          <Link href="/doctor/profile" className="text-sm text-gray-600 hover:underline">
+            Profile
+          </Link>
           <button onClick={() => void logout().then(() => router.replace('/login'))} className="text-sm text-gray-600 hover:underline">
             Log out
           </button>

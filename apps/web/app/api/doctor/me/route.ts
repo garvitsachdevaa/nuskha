@@ -12,7 +12,10 @@ export const GET = withKeyHandling(async () => {
   if (auth instanceof Response) return auth;
   const d = await prisma.doctor.findUnique({
     where: { id: auth.doctorId },
-    select: { id: true, name: true, qualification: true, specialties: true, available: true, maxQueue: true, onCall: true },
+    select: {
+      id: true, name: true, qualification: true, registrationNumber: true, specialties: true,
+      available: true, maxQueue: true, onCall: true, signatureUrl: true,
+    },
   });
   if (!d) return NextResponse.json({ error: 'DOCTOR_NOT_FOUND' }, { status: 404 });
   return NextResponse.json(d satisfies DoctorMe);

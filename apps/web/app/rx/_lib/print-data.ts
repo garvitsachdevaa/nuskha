@@ -3,6 +3,8 @@
 import { prisma } from '@nuskha/db';
 import type { Session } from '@/lib/session';
 import { audit } from '@/lib/audit';
+import { printAccess } from './print-access';
+import type { LabelTemplates } from './labels';
 
 export type PrintableItem = {
   id: string;
@@ -26,6 +28,8 @@ export type Printable = {
   /** The patient's language (for labels). */
   language: string;
   /** false → the instructions were signed in English (no translation key at the time). */
+  /** Patient-language labels translated at signing (languages without reviewed labels). */
+  labels: Partial<LabelTemplates> | null;
   translationAvailable: boolean;
   doctor: { name: string; qualification: string; registrationNumber: string; council: string; signatureUrl: string | null };
   booth: { name: string; district: string; state: string };
@@ -62,18 +66,16 @@ export async function loadPrintable(
       },
     },
   });
-  // R4: nothing before signature. Same answer as "doesn't exist", so drafts can't be probed.
-  if (!rx || rx.status !== 'SIGNED' || !rx.signedAt) return { ok: false, status: 404 };
-
-  const allowed =
-    session.kind === 'staff' &&
-    ((session.role === 'DOCTOR' && !!session.doctorId && (session.doctorId === rx.doctorId || session.doctorId === rx.case.assignedDoctorId)) ||
-      (session.role === 'OPERATOR' && !!session.boothId && session.boothId === rx.case.session.boothId));
-  if (!allowed) return { ok: false, status: 403 };
+  // R4: nothing before signature (same answer as "doesn't exist"); then doctor/operator access.
+  const decision = printAccess(
+    rx ? { status: rx.status, signedAt: rx.signedAt, doctorId: rx.doctorId, assignedDoctorId: rx.case.assignedDoctorId, boothId: rx.case.session.boothId } : null,
+    session,
+  );
+  if (decision !== 200 || !rx || !rx.signedAt) return { ok: false, status: decision === 200 ? 404 : decision };
 
   await audit(session, 'prescription.print.read', 'Prescription', rx.id, { caseId: rx.caseId });
 
-  const script = (rx.callScript ?? {}) as { translationAvailable?: boolean; signatureUrl?: string | null };
+  const script = (rx.callScript ?? {}) as { translationAvailable?: boolean; signatureUrl?: string | null; labels?: Partial<LabelTemplates> | null };
   return {
     ok: true,
     data: {
@@ -82,6 +84,7 @@ export async function loadPrintable(
       signedAt: rx.signedAt.toISOString(),
       language: rx.case.patient.preferredLanguage, // labels; instructions are in it only if translationAvailable
       translationAvailable: script.translationAvailable ?? false,
+      labels: script.labels ?? null,
       // Signature snapshot taken at signing; falls back to the profile for prescriptions signed before A5.
       doctor: { ...rx.doctor, signatureUrl: script.signatureUrl ?? rx.doctor.signatureUrl },
       booth: rx.case.session.booth,

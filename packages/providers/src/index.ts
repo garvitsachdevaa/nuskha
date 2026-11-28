@@ -3,6 +3,7 @@
 // Abhinav adds `import './telephony/real';` here (A8).
 import './speech/real';
 import './ocr/real';
+import './telephony/real';
 export { KEY_FEATURES, isKeySet, KeyNotSetError, requireKey, keyStatus } from './keys';
 export {
   providers,

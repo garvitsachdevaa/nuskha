@@ -75,10 +75,12 @@ type Phrases = {
   accessDenied: string;
 };
 
-const EN: Phrases = {
-  disclose: (n, d) => `Namaste ${n}. This is Nuskha's automated assistant, calling on behalf of ${d}. This call is recorded.`,
+// English call phrases as templates ({name}, {doctor}, {med}): the source for every language without a
+// reviewed table (machine-translated at runtime, see translateTemplates) and for English itself.
+export const EN_CALL_TEMPLATES = {
+  disclose: "Namaste {name}. This is Nuskha's automated assistant, calling on behalf of {doctor}. This call is recorded.",
   repeatPrompt: "Press 1 or say 'repeat' to hear this again. Press 2 to continue.",
-  teachback: (m) => `To make sure it's clear, can you tell me how you will take ${m}?`,
+  teachback: "To make sure it's clear, can you tell me how you will take {med}?",
   praise: "That's right. Well done.",
   reexplain: 'Let me explain that medicine once more.',
   teachbackFlag: 'Thank you. A health worker will call you to go over your medicines again.',
@@ -87,13 +89,27 @@ const EN: Phrases = {
   goodbye: 'Thank you. Take care. Goodbye.',
   stopped: 'Okay, we will not call you again. Goodbye.',
   didntGetThat: "Sorry, I didn't catch that.",
-  doctorQuestionIntro: (d) => `${d} has a question for you.`,
+  doctorQuestionIntro: '{doctor} has a question for you.',
   answerPrompt: 'Please say your answer after the beep. Or press 1 for yes, 2 for no.',
   answerThanks: 'Thank you. Your answer has been sent to the doctor.',
-  accessAsk: (d) => `${d} wants to see your health records again for your follow-up. Press 1 to allow, or 2 to not allow.`,
+  accessAsk: '{doctor} wants to see your health records again for your follow-up. Press 1 to allow, or 2 to not allow.',
   accessAllowed: 'Thank you. The doctor can see your records again.',
   accessDenied: 'Okay. The doctor will not see your records. Goodbye.',
-};
+} satisfies Record<keyof Phrases, string>;
+
+export const fill = (tpl: string, vars: Record<string, string>) => tpl.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+
+function phrasesFromTemplates(t: Record<keyof Phrases, string>): Phrases {
+  return {
+    ...t,
+    disclose: (name, doctor) => fill(t.disclose, { name, doctor }),
+    teachback: (med) => fill(t.teachback, { med }),
+    doctorQuestionIntro: (doctor) => fill(t.doctorQuestionIntro, { doctor }),
+    accessAsk: (doctor) => fill(t.accessAsk, { doctor }),
+  };
+}
+
+const EN: Phrases = phrasesFromTemplates(EN_CALL_TEMPLATES);
 const HI: Phrases = {
   disclose: (n, d) => `नमस्ते ${n}। यह नुस्खा का स्वचालित सहायक है, ${d} की ओर से कॉल कर रहा है। यह कॉल रिकॉर्ड की जा रही है।`,
   repeatPrompt: "दोबारा सुनने के लिए 1 दबाएँ या 'दोबारा' बोलें। आगे बढ़ने के लिए 2 दबाएँ।",
@@ -156,6 +172,65 @@ export const phrasesFor = (lang: string): Phrases => CALL_PHRASES[lang] ?? EN;
 export const ENGLISH_PHRASES = EN;
 
 // ---------------------------------------------------------------------------
+// All 22 scheduled languages: reviewed tables first (en/hi/te/ta); any other language gets the English
+// templates machine-translated by the translate provider (Sarvam or the LLM), with placeholders protected.
+// A phrase whose placeholders don't survive translation, or any translation failure / missing key, falls
+// back to English for that phrase, so calls never break. Results are cached per language and provider.
+// ---------------------------------------------------------------------------
+const PLACEHOLDER = (i: number) => `[[${i}]]`;
+const templateCache = new Map<string, Promise<{ templates: Record<string, string>; translated: boolean }>>();
+
+export async function translateTemplates<T extends Record<string, string>>(
+  templates: T,
+  lang: string,
+  namespace: string,
+): Promise<{ templates: T; translated: boolean }> {
+  if (lang === 'en-IN') return { templates, translated: false };
+  const key = `${namespace}|${lang}|${process.env.TRANSLATE_PROVIDER || 'auto'}`;
+  let pending = templateCache.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const out: Record<string, string> = {};
+      let translated = false;
+      let failed = false;
+      await Promise.all(
+        Object.entries(templates).map(async ([k, tpl]) => {
+          if (!tpl.trim()) return void (out[k] = tpl);
+          const vars: string[] = [];
+          const masked = tpl.replace(/\{(\w+)\}/g, (_m, v: string) => {
+            vars.push(v);
+            return PLACEHOLDER(vars.length);
+          });
+          try {
+            const t = await providers.translate().translate(masked, { from: 'en-IN', to: lang as 'hi-IN' });
+            const intact = vars.every((_v, i) => t.split(PLACEHOLDER(i + 1)).length === 2);
+            if (intact && t.trim()) {
+              out[k] = vars.reduce((acc, v, i) => acc.replace(PLACEHOLDER(i + 1), `{${v}}`), t);
+              translated = true;
+            } else out[k] = tpl;
+          } catch (e) {
+            if (!(e instanceof KeyNotSetError)) failed = true; // transient/provider error: don't cache
+            out[k] = tpl;
+          }
+        }),
+      );
+      if (failed) templateCache.delete(key);
+      return { templates: out, translated };
+    })();
+    templateCache.set(key, pending);
+  }
+  const r = await pending;
+  return { templates: r.templates as T, translated: r.translated };
+}
+
+/** Call phrases for any language: reviewed table, else machine-translated English templates, else English. */
+export async function callPhrases(lang: string): Promise<Phrases> {
+  const reviewed = CALL_PHRASES[lang];
+  if (reviewed) return reviewed;
+  return phrasesFromTemplates((await translateTemplates(EN_CALL_TEMPLATES, lang, 'calls')).templates);
+}
+
+// ---------------------------------------------------------------------------
 // Pure script builders
 // ---------------------------------------------------------------------------
 type Line = { text: string; textEn?: string };
@@ -182,7 +257,7 @@ export function teachbackTarget(items: RxExplainInput['items']) {
 
 export async function buildRxExplainSteps(input: RxExplainInput, speak: Speak): Promise<Step[]> {
   const L = input.language;
-  const P = phrasesFor(L);
+  const P = await callPhrases(L);
   const line = (key: Exclude<keyof Phrases, 'disclose' | 'teachback' | 'doctorQuestionIntro' | 'accessAsk'>): Line => ({
     text: P[key],
     textEn: EN[key],
@@ -235,7 +310,7 @@ export async function buildDoctorQuestionSteps(
   speak: Speak,
 ): Promise<Step[]> {
   const L = input.language;
-  const P = phrasesFor(L);
+  const P = await callPhrases(L);
   const s = (text: string, textEn?: string) => seg(speak, L, { text, textEn });
   return [
     { id: 'disclose', say: [await s(P.disclose(input.patientFirstName, input.doctorName), EN.disclose(input.patientFirstName, input.doctorName))], on: { DEFAULT: 'question' } },
@@ -256,7 +331,7 @@ export async function buildAccessRequestSteps(
   speak: Speak,
 ): Promise<Step[]> {
   const L = input.language;
-  const P = phrasesFor(L);
+  const P = await callPhrases(L);
   const s = (text: string, textEn?: string) => seg(speak, L, { text, textEn });
   return [
     { id: 'disclose', say: [await s(P.disclose(input.patientFirstName, input.doctorName), EN.disclose(input.patientFirstName, input.doctorName))], on: { DEFAULT: 'ask' } },
@@ -352,7 +427,20 @@ export function readScript(call: Pick<CallLog, 'script'>): CallScriptDoc | null 
   return s && Array.isArray(s.steps) && s.steps.length > 0 ? (s as CallScriptDoc) : null;
 }
 const json = (v: unknown) => v as Prisma.InputJsonValue;
-type ResponseEntry = { stepId: string; outcome: Outcome; digit?: string; transcript?: string; transcriptEn?: string; flag?: string; at: string };
+// Also carries Garvit's CallResponse fields (result / kind / input; contracts/calls.ts on garvit/gov) so gov
+// metrics (teach-back pass rate) can read the same entries.
+type ResponseEntry = {
+  stepId: string;
+  outcome: Outcome;
+  result: Outcome;
+  kind?: 'speech' | 'dtmf';
+  input?: string;
+  digit?: string;
+  transcript?: string;
+  transcriptEn?: string;
+  flag?: string;
+  at: string;
+};
 const responsesOf = (call: Pick<CallLog, 'responses'>): ResponseEntry[] => (Array.isArray(call.responses) ? (call.responses as ResponseEntry[]) : []);
 
 /** Ring the patient (simulator by default; real telephony in A8). */
@@ -362,7 +450,8 @@ export async function placeCall(callId: string): Promise<void> {
   if (!script) throw new Error(`Call ${callId} has no script`);
   await prisma.callLog.update({
     where: { id: callId },
-    data: { status: 'RINGING', attempts: { increment: 1 }, script: json({ ...script, meta: { ...script.meta, lastPlacedAt: new Date().toISOString() } }) },
+    // A retry starts again from the disclosure (R14), e.g. after the patient hung up mid-call.
+    data: { status: 'RINGING', stepIndex: 0, attempts: { increment: 1 }, script: json({ ...script, meta: { ...script.meta, lastPlacedAt: new Date().toISOString() } }) },
   });
   await providers.telephony().placeCall({ callId, patientId: call.patientId, to: call.patient.phone, language: call.language });
 }
@@ -518,6 +607,8 @@ export async function respond(callId: string, input: RespondInput): Promise<Turn
   const entry: ResponseEntry = {
     stepId: gather.id,
     outcome: input.outcome,
+    result: input.outcome,
+    ...(input.digit ? { kind: 'dtmf' as const, input: input.digit } : input.transcript ? { kind: 'speech' as const, input: input.transcriptEn || input.transcript } : {}),
     ...(input.digit ? { digit: input.digit } : {}),
     ...(input.transcript ? { transcript: input.transcript } : {}),
     ...(input.transcriptEn ? { transcriptEn: input.transcriptEn } : {}),
@@ -534,7 +625,7 @@ export async function respond(callId: string, input: RespondInput): Promise<Turn
     for (let i = responses.length - 1; i >= 0 && responses[i]!.stepId === gather.id && responses[i]!.outcome === 'UNCLEAR'; i--) streak++;
     if (streak < MAX_UNCLEAR_REPEATS) {
       nextId = gather.id;
-      const P = phrasesFor(script.language);
+      const P = await callPhrases(script.language);
       prefix = [{ text: P.didntGetThat, ...(P !== EN ? { textEn: EN.didntGetThat } : {}), audioUrl: '' }];
     } else nextId = nextStepId(gather, 'DEFAULT');
   } else nextId = nextStepId(gather, input.outcome);
@@ -727,8 +818,9 @@ export function fileSpeaker(storageRoot: string): Speak {
       await writeFile(path.join(storageRoot, 'tts', file), audio);
       return `/api/files/tts/${file}`;
     } catch (e) {
-      if (e instanceof KeyNotSetError) return ''; // captions-only call
-      throw e;
+      // No key, or the voice service doesn't support this language yet → captions-only segment.
+      if (!(e instanceof KeyNotSetError)) console.warn('[calls] TTS failed:', e instanceof Error ? e.message : e);
+      return '';
     }
   };
 }

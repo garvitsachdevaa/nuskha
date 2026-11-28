@@ -11,7 +11,8 @@ const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 
 export const isLang = (v: unknown): v is LangCode => typeof v === 'string' && (LANGS as readonly string[]).includes(v);
 
-export type KeyNotice = { key: string; feature: string };
+/** kind 'PROVIDER': the service is configured but failed / doesn't support this language (not a missing key). */
+export type KeyNotice = { key: string; feature: string; kind?: 'KEY' | 'PROVIDER' };
 export const noticeOf = (e: KeyNotSetError): KeyNotice => ({ key: e.keyName, feature: e.feature });
 
 /**
@@ -61,9 +62,10 @@ const EXT: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 
  * served from storage/tts/<hash>.<ext> (public to the phone simulator via /api/files/tts/...).
  * Throws KeyNotSetError if no TTS key.
  */
-export async function cachedTts(text: string, language: LangCode): Promise<string> {
+export async function cachedTts(text: string, language: LangCode, voice?: string): Promise<string> {
   const ttsMode = process.env.TTS_PROVIDER || 'auto';
-  const hash = createHash('sha256').update(`${ttsMode}|${language}|${text}`).digest('hex').slice(0, 32);
+  // The voice is part of the key only when set, so standard-voice files stay shared with the worker's cache.
+  const hash = createHash('sha256').update(`${ttsMode}|${language}|${text}${voice ? `|voice:${voice}` : ''}`).digest('hex').slice(0, 32);
   for (const ext of new Set(Object.values(EXT))) {
     const rel = `tts/${hash}.${ext}`;
     try {
@@ -73,26 +75,30 @@ export async function cachedTts(text: string, language: LangCode): Promise<strin
       // not cached in this format
     }
   }
-  const { audio, mimeType } = await providers.tts().tts(text, { language });
+  const { audio, mimeType } = await providers.tts().tts(text, { language, ...(voice ? { voice } : {}) });
   const rel = `tts/${hash}.${EXT[mimeType] ?? 'wav'}`;
   await mkdir(path.join(STORAGE_ROOT, 'tts'), { recursive: true });
   await writeFile(path.join(STORAGE_ROOT, rel), audio);
   return `/api/files/${rel}`;
 }
 
-/** Runs `fn`; a KeyNotSetError becomes `{ notice }` instead of throwing. Other errors propagate. */
+/**
+ * Runs a provider call. A missing key → `{ notice }` (kind KEY). Any other provider failure (e.g. a language
+ * the speech/translation service doesn't support yet) → `{ notice }` (kind PROVIDER), logged, never a 500.
+ */
 export async function orNotice<T>(fn: () => Promise<T>): Promise<{ value: T; notice?: undefined } | { value?: undefined; notice: KeyNotice }> {
   try {
     return { value: await fn() };
   } catch (e) {
     if (e instanceof KeyNotSetError) return { notice: noticeOf(e) };
-    throw e;
+    console.warn('[speech] provider call failed:', e instanceof Error ? e.message : e);
+    return { notice: { key: 'provider', feature: 'Language service', kind: 'PROVIDER' } };
   }
 }
 
 /** For call scripts (A6): cached TTS URL, or '' when TTS is unavailable (captions-only call). */
-export async function speakOrSilent(text: string, language: string): Promise<string> {
+export async function speakOrSilent(text: string, language: string, voice?: string): Promise<string> {
   if (!isLang(language)) return '';
-  const r = await orNotice(() => cachedTts(text, language));
+  const r = await orNotice(() => cachedTts(text, language, voice)); // any failure → captions only
   return r.value ?? '';
 }

@@ -21,6 +21,8 @@ export type DoctorMe = {
   id: string;
   name: string;
   qualification: string;
+  registrationNumber: string;
+  signatureUrl: string | null;
   specialties: string[];
   available: boolean;
   maxQueue: number;
@@ -102,7 +104,7 @@ export type AccessDenied = { error: 'ACCESS_EXPIRED' | 'NO_ACCESS'; reason: 'ACC
 
 export type { Citation };
 
-export type KeyNotice = { key: string; feature: string };
+export type KeyNotice = { key: string; feature: string; kind?: 'KEY' | 'PROVIDER' };
 
 /** One cross-question entry (Ask-AI answer or Ask-patient question/answer). */
 export type QaItem = {

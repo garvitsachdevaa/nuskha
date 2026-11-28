@@ -21,7 +21,8 @@ export type RxLabels = {
   signed: string;
 };
 
-export const EN: RxLabels = {
+/** English labels as templates ({n}): source for languages without a reviewed table (translated at signing). */
+export const EN_LABEL_TEMPLATES = {
   teleconsultation: 'Teleconsultation',
   patient: 'Patient',
   assessment: 'Assessment',
@@ -37,10 +38,17 @@ export const EN: RxLabels = {
   anyTime: 'Any time',
   alternatives: 'If not available, you may take',
   dangerTitle: 'Come back immediately if…',
-  followUp: (n) => `See the doctor again in ${n} days.`,
+  followUp: 'See the doctor again in {n} days.',
   scan: 'Scan to verify',
   signed: 'Digitally signed',
-};
+} satisfies Record<keyof RxLabels, string>;
+export type LabelTemplates = typeof EN_LABEL_TEMPLATES;
+
+export function labelsFromTemplates(t: LabelTemplates): RxLabels {
+  return { ...t, followUp: (n) => t.followUp.replace('{n}', String(n)) };
+}
+
+export const EN: RxLabels = labelsFromTemplates(EN_LABEL_TEMPLATES);
 
 const HI: RxLabels = {
   teleconsultation: 'टेलीकंसल्टेशन',
@@ -105,8 +113,12 @@ const TA: RxLabels = {
   signed: 'டிஜிட்டல் கையொப்பம்',
 };
 
-export function labelsFor(lang: string): RxLabels | null {
-  return ({ 'hi-IN': HI, 'te-IN': TE, 'ta-IN': TA } as Record<string, RxLabels>)[lang] ?? null;
+/** Reviewed patient-language labels (hi/te/ta); other languages use labels translated at signing (snapshot). */
+export function labelsFor(lang: string, snapshot?: Partial<LabelTemplates> | null): RxLabels | null {
+  const reviewed = ({ 'hi-IN': HI, 'te-IN': TE, 'ta-IN': TA } as Record<string, RxLabels>)[lang];
+  if (reviewed) return reviewed;
+  if (lang === 'en-IN' || !snapshot) return null;
+  return labelsFromTemplates({ ...EN_LABEL_TEMPLATES, ...snapshot });
 }
 
 /** "1-0-1" → [true,false,true] */
