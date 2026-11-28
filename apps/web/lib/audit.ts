@@ -1,5 +1,6 @@
 // Audit log (R11): call on EVERY read of case data, and on every privileged change.
-import { prisma, type Prisma } from '@nuskha/db';
+import type { Prisma } from '@nuskha/db';
+import { auditLog } from '@nuskha/domain';
 import type { Session } from './session';
 
 export type Actor = Session | { type: 'SYSTEM' | 'TELEPHONY' | 'PUBLIC'; id?: string };
@@ -20,7 +21,5 @@ export async function audit(
   entityId?: string,
   meta?: Prisma.InputJsonValue,
 ): Promise<void> {
-  await prisma.auditLog.create({
-    data: { ...actorOf(actor), action, entity, entityId: entityId ?? null, ...(meta !== undefined ? { meta } : {}) },
-  });
+  await auditLog(actorOf(actor), action, entity, entityId, meta);
 }
