@@ -1,12 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { LangCode } from '@nuskha/contracts';
+import { ConfirmationScreen } from '@/components/booth/ConfirmationScreen';
 import { ConsentScreen } from '@/components/booth/ConsentScreen';
 import { EmergencyScreen } from '@/components/booth/EmergencyScreen';
 import { IdentifyScreen } from '@/components/booth/IdentifyScreen';
 import { LanguagePicker } from '@/components/booth/LanguagePicker';
 import { OperatorPanel } from '@/components/booth/OperatorPanel';
+import { ReportScreen } from '@/components/booth/ReportScreen';
 import { TalkScreen } from '@/components/booth/TalkScreen';
+import { VitalsScreen } from '@/components/booth/VitalsScreen';
 import { fetchStatus, hasSpeechKey } from '@/components/booth/api';
 import { BoothI18nProvider } from '@/components/booth/i18n-context';
 
@@ -92,12 +95,31 @@ export function KioskFlow({
         }}
       />
     );
+  } else if (state === 'VITALS') {
+    body = (
+      <VitalsScreen
+        sessionId={sessionId}
+        onDone={() => setState('REPORT_UPLOAD')}
+        onEmergency={() => setEmergency(true)}
+      />
+    );
+  } else if (state === 'REPORT_UPLOAD') {
+    body = (
+      <ReportScreen sessionId={sessionId} onDone={() => setState('CONFIRMATION')} />
+    );
+  } else if (state === 'CONFIRMATION') {
+    body = (
+      <ConfirmationScreen
+        sessionId={sessionId}
+        onConfirmed={() => setState('CASE_SUBMITTED')}
+      />
+    );
   } else {
     body = (
       <main className="mx-auto flex min-h-[80vh] max-w-xl flex-col items-center justify-center gap-6 p-10 text-center">
         <h2 className="text-4xl font-bold">{state.replace(/_/g, ' ')}</h2>
         <p className="text-neutral-600">
-          This screen is coming in D6–D8. The voice loop and APIs for this state are live.
+          This screen is coming in D8. The APIs for this state are live.
         </p>
       </main>
     );

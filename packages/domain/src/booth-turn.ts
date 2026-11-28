@@ -145,20 +145,27 @@ function pickEmergencySpecialty(ctx: BoothContext): string {
   return specialtyFor('GENERAL');
 }
 
+export type EmergencyCite = {
+  kind: 'patient_statement' | 'report' | 'vitals' | 'history';
+  ref: string;
+  label: string;
+};
+
 /**
  * Enter the emergency state (R2). Flips the session, writes a minimal cited Case,
- * and routes to an on-call doctor via assignCase.
+ * and routes to an on-call doctor via assignCase. Accepts a citation from any source
+ * (utterance, vitals row, report, history) so vitals-triggered and voice-triggered
+ * emergencies share the same plumbing.
  */
 export async function enterEmergency(opts: {
   sessionId: string;
   ctx: BoothContext;
   flags: Flag[];
-  lastPatientUtteranceId: string | null;
-  lastPatientTextEn: string;
+  cite: EmergencyCite | null;
+  chiefComplaintEn?: string;
   reply: { textEn: string; lang: LangCode; saveFile: SaveFile };
   currentState: State;
 }): Promise<{ replyText: string; replyAudioUrl: string; caseId: string | null }> {
-  const uttRef = opts.lastPatientUtteranceId;
   const ctxNext: BoothContext = {
     ...opts.ctx,
     flags: [
@@ -181,21 +188,16 @@ export async function enterEmergency(opts: {
     where: { id: opts.sessionId },
     select: { patientId: true },
   });
-  if (session?.patientId && uttRef) {
+  if (session?.patientId && opts.cite) {
     const specialty = pickEmergencySpecialty(ctxNext);
     const oneLine = `EMERGENCY: ${opts.flags.map((f) => f.label).join('; ')}`.slice(0, 240);
+    const complaint = opts.chiefComplaintEn?.slice(0, 500) ?? opts.cite.label.slice(0, 500);
     const pkg = {
       oneLine,
       highlights: opts.flags.map((f) => ({
         severity: 'CRITICAL' as const,
         text: f.label,
-        citations: [
-          {
-            kind: 'patient_statement' as const,
-            ref: uttRef,
-            label: `Patient said: "${opts.lastPatientTextEn.slice(0, 120)}"`,
-          },
-        ],
+        citations: [opts.cite!],
       })),
       sections: {
         symptoms: [],
@@ -211,8 +213,8 @@ export async function enterEmergency(opts: {
       data: {
         sessionId: opts.sessionId,
         patientId: session.patientId,
-        chiefComplaintEn: opts.lastPatientTextEn.slice(0, 500),
-        chiefComplaintOriginal: opts.lastPatientTextEn.slice(0, 500),
+        chiefComplaintEn: complaint,
+        chiefComplaintOriginal: complaint,
         symptomJson: (opts.ctx.symptomJson ?? { symptoms: [], associated: [], negatives: [] }) as unknown as object,
         package: pkg as unknown as object,
         specialtyRequired: specialty,
@@ -383,8 +385,12 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
       sessionId,
       ctx,
       flags: allFlags,
-      lastPatientUtteranceId: patientUttId,
-      lastPatientTextEn: textEn,
+      cite: {
+        kind: 'patient_statement',
+        ref: patientUttId,
+        label: `Patient said: "${textEn.slice(0, 120)}"`,
+      },
+      chiefComplaintEn: textEn,
       reply: { textEn: EMERGENCY_REPLY_EN, lang, saveFile },
       currentState: session.state,
     });

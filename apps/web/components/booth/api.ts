@@ -103,6 +103,118 @@ export function postPatientLeft(id: string) {
   );
 }
 
+export type VitalsPayload = {
+  bpSys?: number;
+  bpDia?: number;
+  pulse?: number;
+  spo2?: number;
+  tempC?: number;
+  weightKg?: number;
+  source?: 'MANUAL' | 'DEVICE';
+};
+
+export function postVitals(id: string, body: VitalsPayload) {
+  return fetchJson<{
+    ok: true;
+    state: string;
+    vitalsId?: string;
+    replyAudioUrl?: string;
+    emergency?: boolean;
+    caseId?: string | null;
+  }>(`/api/booth/sessions/${id}/vitals`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(body),
+  });
+}
+
+export function readDevice(id: string) {
+  return fetchJson<{ ok: true; reading: VitalsPayload }>(`/api/booth/sessions/${id}/vitals`);
+}
+
+export type ReportUploadResult = {
+  ok: true;
+  report: { id: string; fileUrl: string; docType: string };
+  summary: {
+    docType: 'LAB' | 'PRESCRIPTION' | 'IMAGING' | 'DISCHARGE' | 'OTHER';
+    date: string | null;
+    findings: string[];
+    abnormal: string[];
+    medicines: string[];
+    unreadable: boolean;
+  } | null;
+  proposedHistory: { type: 'CONDITION' | 'MEDICATION'; value: string }[];
+  keyNotSet?: { key: string; feature: string };
+};
+
+export function uploadReport(id: string, file: File) {
+  const form = new FormData();
+  form.append('file', file);
+  return fetchJson<ReportUploadResult>(`/api/booth/sessions/${id}/reports`, {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export function reportsDone(id: string) {
+  return fetchJson<{ ok: true; state: string }>(`/api/booth/sessions/${id}/reports/done`, {
+    method: 'POST',
+  });
+}
+
+export type ConfirmationLine = {
+  id: string;
+  field: 'name' | 'age' | 'complaint' | 'symptom' | 'vitals' | 'reports' | 'history' | 'other';
+  textEn: string;
+  textPatient: string;
+  audioUrl: string | null;
+};
+
+export function fetchConfirmation(id: string) {
+  return fetchJson<{ lines: ConfirmationLine[] }>(`/api/booth/sessions/${id}/confirmation`);
+}
+
+export function confirmAll(id: string) {
+  return fetchJson<{ ok: true; state: string }>(`/api/booth/sessions/${id}/confirmation`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ confirmed: true }),
+  });
+}
+
+export function patchConfirmation(
+  id: string,
+  patch: { id: string; field: ConfirmationLine['field']; valueAfter: string | number },
+) {
+  return fetchJson<{ ok: true; patched: string }>(`/api/booth/sessions/${id}/confirmation`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ patch }),
+  });
+}
+
+export function postConfirmationVoice(
+  id: string,
+  args: { audio: Blob; lineId: string; field: ConfirmationLine['field']; lineEn: string; valueBefore: string },
+) {
+  const form = new FormData();
+  form.append('audio', args.audio, 'correction.webm');
+  form.append('lineId', args.lineId);
+  form.append('field', args.field);
+  form.append('lineEn', args.lineEn);
+  form.append('valueBefore', args.valueBefore);
+  return fetchJson<{
+    ok: true;
+    accepted: boolean;
+    transcript: string;
+    valueAfter?: string;
+    newLineEn?: string;
+    newLinePatient?: string;
+    audioUrl?: string | null;
+    rationale?: string;
+  }>(`/api/booth/sessions/${id}/confirmation/voice`, { method: 'POST', body: form });
+}
+
 /** Minimal status shape we care about on the kiosk. */
 export type BoothStatus = {
   keys: { key: string; feature: string; set: boolean }[];

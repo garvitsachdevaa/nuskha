@@ -78,7 +78,7 @@ export {
 export { canTransition, assertTransition, type State } from './session-machine';
 export { emptyContext, readContext, type BoothContext } from './booth-context';
 export { handleTurn, enterEmergency } from './booth-turn';
-export type { TurnInput, HandleTurnArgs, SaveFile } from './booth-turn';
+export type { TurnInput, HandleTurnArgs, SaveFile, EmergencyCite } from './booth-turn';
 export { auditLog, SYSTEM, type AuditActor } from './audit';
 export {
   grantAccess,
