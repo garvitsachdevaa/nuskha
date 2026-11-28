@@ -6,7 +6,7 @@ RUN npm install -g pnpm@11.4.0
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile
-# Prisma client generation is added in G3, once the schema exists:
-# RUN pnpm --filter @nuskha/db exec prisma generate
+# Prisma client must be generated before the web build.
+RUN pnpm --filter @nuskha/db exec prisma generate
 RUN pnpm --filter @nuskha/web build
 ENV NODE_ENV=production

@@ -17,6 +17,7 @@
     "@nuskha/domain": "workspace:*",
     "@nuskha/i18n": "workspace:*",
     "@nuskha/providers": "workspace:*",
+    "@prisma/client": "6.19.3",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"

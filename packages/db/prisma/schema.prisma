@@ -1,0 +1,520 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OPERATOR
+  DOCTOR
+  GOV_ADMIN
+  SURVEILLANCE_OFFICER
+}
+
+enum Sex {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum SessionState {
+  IDLE
+  LANGUAGE_SELECT
+  CONSENT
+  IDENTIFY
+  CHIEF_COMPLAINT
+  REDFLAG_CHECK
+  ADAPTIVE_QUESTIONS
+  VITALS
+  REPORT_UPLOAD
+  CONFIRMATION
+  CASE_SUBMITTED
+  WAITING_FOR_DOCTOR
+  LIVE_CONSULT
+  RX_READY
+  FOLLOWUP_OPT_IN
+  END
+  EMERGENCY
+}
+
+enum Speaker {
+  PATIENT
+  AI
+  OPERATOR
+  DOCTOR
+}
+
+enum HistoryType {
+  CONDITION
+  MEDICATION
+  ALLERGY
+  SURGERY
+  HABIT
+  FAMILY
+}
+
+enum HistoryStatus {
+  ACTIVE
+  PAST
+  UNKNOWN
+}
+
+enum DataSource {
+  PATIENT_STATEMENT
+  REPORT
+  DOCTOR
+}
+
+enum SiteType {
+  AAM
+  JAN_AUSHADHI
+  ANGANWADI
+  OTHER
+}
+
+enum BoothStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE
+}
+
+enum Urgency {
+  EMERGENCY
+  PRIORITY
+  ROUTINE
+}
+
+enum CaseStatus {
+  SUBMITTED
+  ROUTED
+  ASSIGNED
+  IN_REVIEW
+  LIVE_CONSULT
+  RX_DRAFTED
+  SIGNED
+  DELIVERED
+  CLOSED
+  REASSIGNED
+  ESCALATED
+  PATIENT_LEFT
+}
+
+enum ConsultMode {
+  ASYNC
+  LIVE_AUDIO
+  VIDEO
+}
+
+enum ConsentType {
+  DATA
+  SHARE_DOCTOR
+  CALLS
+  RADAR
+  VIDEO
+}
+
+enum CaptureMethod {
+  VOICE
+  BUTTON
+  THUMB
+}
+
+enum CallType {
+  RX_EXPLAIN
+  REMINDER
+  CHECKIN
+  DOCTOR_QUESTION
+  CONSENT
+}
+
+enum CallStatus {
+  QUEUED
+  RINGING
+  ANSWERED
+  NO_ANSWER
+  FAILED
+  COMPLETED
+}
+
+enum AlertStatus {
+  NEW
+  UNDER_REVIEW
+  CONFIRMED
+  DISMISSED
+}
+
+enum RxStatus {
+  DRAFT
+  SIGNED
+}
+
+enum ReportType {
+  LAB
+  PRESCRIPTION
+  IMAGING
+  DISCHARGE
+  OTHER
+}
+
+enum AppointmentMode {
+  BOOTH
+  HOME_VIDEO
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role
+  doctorId     String?  @unique
+  doctor       Doctor?  @relation(fields: [doctorId], references: [id])
+  boothId      String?
+  createdAt    DateTime @default(now())
+}
+
+model Patient {
+  id                String               @id @default(cuid())
+  abhaId            String?
+  name              String
+  age               Int
+  sex               Sex
+  phone             String
+  preferredLanguage String               @default("hi-IN")
+  village           String?
+  district          String
+  state             String
+  createdAt         DateTime             @default(now())
+  history           MedicalHistoryItem[]
+  sessions          BoothSession[]
+  cases             Case[]
+  consents          Consent[]
+  followUps         FollowUpPlan[]
+  calls             CallLog[]
+  appointments      Appointment[]
+  reports           ReportDoc[]
+
+  @@index([phone])
+}
+
+model MedicalHistoryItem {
+  id                 String        @id @default(cuid())
+  patientId          String
+  patient            Patient       @relation(fields: [patientId], references: [id])
+  type               HistoryType
+  value              String
+  status             HistoryStatus @default(UNKNOWN)
+  source             DataSource
+  sourceRef          String?
+  confirmedByPatient Boolean       @default(false)
+  recordedAt         DateTime      @default(now())
+}
+
+model Booth {
+  id           String         @id @default(cuid())
+  name         String
+  siteType     SiteType
+  state        String
+  district     String
+  block        String?
+  villageCode  String?
+  lat          Float
+  lng          Float
+  status       BoothStatus    @default(ONLINE)
+  sessions     BoothSession[]
+  appointments Appointment[]
+}
+
+model BoothSession {
+  id         String       @id @default(cuid())
+  boothId    String
+  booth      Booth        @relation(fields: [boothId], references: [id])
+  patientId  String?
+  patient    Patient?     @relation(fields: [patientId], references: [id])
+  operatorId String?
+  language   String?
+  state      SessionState @default(IDLE)
+  emergency  Boolean      @default(false)
+  context    Json         @default("{}")
+  startedAt  DateTime     @default(now())
+  endedAt    DateTime?
+  utterances Utterance[]
+  vitals     Vitals[]
+  reports    ReportDoc[]
+  consents   Consent[]
+  case       Case?
+}
+
+model Utterance {
+  id            String       @id @default(cuid())
+  sessionId     String
+  session       BoothSession @relation(fields: [sessionId], references: [id])
+  speaker       Speaker
+  language      String
+  audioUrl      String?
+  textOriginal  String
+  textEn        String?
+  sttConfidence Float?
+  createdAt     DateTime     @default(now())
+}
+
+model Vitals {
+  id         String       @id @default(cuid())
+  sessionId  String
+  session    BoothSession @relation(fields: [sessionId], references: [id])
+  bpSys      Int?
+  bpDia      Int?
+  pulse      Int?
+  spo2       Int?
+  tempC      Float?
+  weightKg   Float?
+  source     String       @default("MANUAL")
+  capturedAt DateTime     @default(now())
+}
+
+model ReportDoc {
+  id         String        @id @default(cuid())
+  sessionId  String?
+  session    BoothSession? @relation(fields: [sessionId], references: [id])
+  patientId  String
+  patient    Patient       @relation(fields: [patientId], references: [id])
+  fileUrl    String
+  docType    ReportType    @default(OTHER)
+  ocrText    String?
+  aiSummary  Json?
+  reportDate DateTime?
+  uploadedAt DateTime      @default(now())
+}
+
+model Case {
+  id                     String        @id @default(cuid())
+  sessionId              String        @unique
+  session                BoothSession  @relation(fields: [sessionId], references: [id])
+  patientId              String
+  patient                Patient       @relation(fields: [patientId], references: [id])
+  chiefComplaintEn       String
+  chiefComplaintOriginal String
+  symptomJson            Json
+  package                Json?
+  considerations         Json?
+  specialtyRequired      String        @default("General Medicine")
+  urgency                Urgency       @default(ROUTINE)
+  status                 CaseStatus    @default(SUBMITTED)
+  assignedDoctorId       String?
+  assignedDoctor         Doctor?       @relation(fields: [assignedDoctorId], references: [id])
+  consultMode            ConsultMode   @default(ASYNC)
+  isFirstConsult         Boolean       @default(true)
+  slaDueAt               DateTime?
+  assignedAt             DateTime?
+  openedAt               DateTime?
+  closedAt               DateTime?
+  createdAt              DateTime      @default(now())
+  qas                    CaseQA[]
+  prescription           Prescription?
+  accessGrants           AccessGrant[]
+}
+
+model CaseQA {
+  id           String    @id @default(cuid())
+  caseId       String
+  case         Case      @relation(fields: [caseId], references: [id])
+  question     String
+  questionLang String
+  questionEn   String?
+  answeredBy   String?
+  answer       String?
+  answerEn     String?
+  available    Boolean?
+  citations    Json?
+  createdAt    DateTime  @default(now())
+  answeredAt   DateTime?
+}
+
+model Doctor {
+  id                 String         @id @default(cuid())
+  name               String
+  qualification      String
+  registrationNumber String
+  council            String
+  specialties        String[]
+  languages          String[]
+  verified           Boolean        @default(false)
+  available          Boolean        @default(false)
+  onCall             Boolean        @default(false)
+  maxQueue           Int            @default(5)
+  phone              String?
+  signatureUrl       String?
+  voiceCloneConsent  Boolean        @default(false)
+  voiceId            String?
+  user               User?
+  cases              Case[]
+  prescriptions      Prescription[]
+  accessGrants       AccessGrant[]
+}
+
+model Prescription {
+  id                   String             @id @default(cuid())
+  caseId               String             @unique
+  case                 Case               @relation(fields: [caseId], references: [id])
+  doctorId             String
+  doctor               Doctor             @relation(fields: [doctorId], references: [id])
+  status               RxStatus           @default(DRAFT)
+  provisionalDiagnosis String?
+  adviceEn             String?
+  advicePatient        String?
+  followUpDays         Int?
+  dangerSigns          Json?
+  dangerSignsPatient   Json?
+  callScript           Json?
+  dictationAudioUrl    String?
+  dictationText        String?
+  signedAt             DateTime?
+  qrToken              String             @unique @default(cuid())
+  createdAt            DateTime           @default(now())
+  items                PrescriptionItem[]
+  followUps            FollowUpPlan[]
+}
+
+model PrescriptionItem {
+  id                  String       @id @default(cuid())
+  prescriptionId      String
+  prescription        Prescription @relation(fields: [prescriptionId], references: [id])
+  medicineGeneric     String
+  medicineBrand       String?
+  strength            String?
+  form                String?
+  dose                String
+  frequency           String
+  timing              String
+  durationDays        Int
+  instructionsEn      String?
+  instructionsPatient String?
+  allowedAlternatives String[]
+  category            String?
+  confirmedByDoctor   Boolean      @default(false)
+}
+
+model Consent {
+  id          String        @id @default(cuid())
+  patientId   String?
+  patient     Patient?      @relation(fields: [patientId], references: [id])
+  sessionId   String?
+  session     BoothSession? @relation(fields: [sessionId], references: [id])
+  type        ConsentType
+  granted     Boolean
+  language    String
+  textVersion String
+  capturedVia CaptureMethod
+  createdAt   DateTime      @default(now())
+}
+
+model AccessGrant {
+  id        String    @id @default(cuid())
+  caseId    String
+  case      Case      @relation(fields: [caseId], references: [id])
+  doctorId  String
+  doctor    Doctor    @relation(fields: [doctorId], references: [id])
+  grantedAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  reason    String?
+}
+
+model FollowUpPlan {
+  id             String       @id @default(cuid())
+  patientId      String
+  patient        Patient      @relation(fields: [patientId], references: [id])
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id])
+  optedIn        Boolean      @default(false)
+  active         Boolean      @default(true)
+  quietStart     String       @default("21:30")
+  quietEnd       String       @default("07:00")
+  checkinDays    Int[]
+  createdAt      DateTime     @default(now())
+  reminders      Reminder[]
+}
+
+model Reminder {
+  id           String       @id @default(cuid())
+  planId       String
+  plan         FollowUpPlan @relation(fields: [planId], references: [id])
+  medicineName String
+  dueAt        DateTime
+  status       String       @default("PENDING")
+  attempts     Int          @default(0)
+  callId       String?
+}
+
+model CallLog {
+  id        String     @id @default(cuid())
+  patientId String
+  patient   Patient    @relation(fields: [patientId], references: [id])
+  type      CallType
+  language  String
+  status    CallStatus @default(QUEUED)
+  script    Json
+  stepIndex Int        @default(0)
+  responses Json       @default("[]")
+  relatedId String?
+  attempts  Int        @default(0)
+  createdAt DateTime   @default(now())
+  startedAt DateTime?
+  endedAt   DateTime?
+}
+
+model Appointment {
+  id        String          @id @default(cuid())
+  patientId String
+  patient   Patient         @relation(fields: [patientId], references: [id])
+  boothId   String?
+  booth     Booth?          @relation(fields: [boothId], references: [id])
+  specialty String
+  slotStart DateTime
+  mode      AppointmentMode
+  status    String          @default("BOOKED")
+}
+
+model RadarEvent {
+  id          String   @id @default(cuid())
+  state       String
+  district    String
+  block       String?
+  villageCode String?
+  cluster     String
+  ageBand     String
+  sex         Sex
+  week        String
+  createdAt   DateTime @default(now())
+
+  @@index([district, cluster, createdAt])
+}
+
+model RadarAlert {
+  id         String      @id @default(cuid())
+  district   String
+  areaCode   String
+  cluster    String
+  windowDays Int
+  observed   Int
+  baseline   Float
+  ratio      Float
+  status     AlertStatus @default(NEW)
+  reviewedBy String?
+  notes      String?
+  createdAt  DateTime    @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorType String
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+}

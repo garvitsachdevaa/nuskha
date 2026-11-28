@@ -5,8 +5,29 @@
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc --noEmit", "deploy-and-seed": "node -e \"console.log('no schema yet')\"" },
-  "dependencies": { "zod": "^3.23.0" },
-  "devDependencies": { "typescript": "^5.6.0", "@types/node": "^20" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "postinstall": "prisma generate",
+    "migrate": "prisma migrate dev",
+    "deploy": "prisma migrate deploy",
+    "generate": "prisma generate",
+    "seed": "tsx src/seed.ts",
+    "seed:if-empty": "tsx src/seed.ts --if-empty",
+    "deploy-and-seed": "prisma migrate deploy && tsx src/seed.ts --if-empty",
+    "studio": "prisma studio",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "bcryptjs": "^3.0.3",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "prisma": "6.19.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.0"
+  }
 }
