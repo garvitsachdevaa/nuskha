@@ -35,7 +35,8 @@ async function translateAll(out: ExplainerOutput, to: LangCode): Promise<Explain
     return { advicePatient, items, dangerSignsPatient, callSegments };
   } catch (e) {
     if (e instanceof KeyNotSetError) return noticeOf(e);
-    throw e;
+    console.warn('[rx] translation failed:', e instanceof Error ? e.message : e); // e.g. unsupported language
+    return { key: 'provider', feature: 'Patient-language instructions', kind: 'PROVIDER' };
   }
 }
 
@@ -64,8 +65,8 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
     if (r.output) out = r.output;
     else console.warn(`[rx] explainer output rejected for ${rx.id}: ${r.reason}`);
   } catch (e) {
-    if (!(e instanceof KeyNotSetError)) throw e;
-    notices.push({ key: e.keyName, feature: 'Patient-language instructions' });
+    if (e instanceof KeyNotSetError) notices.push({ key: e.keyName, feature: 'Patient-language instructions' });
+    else console.warn(`[rx] explainer failed for ${rx.id}; using the template:`, e instanceof Error ? e.message : e);
   }
 
   // 2. Fallback: deterministic English template, translated if a translator is available.
@@ -79,7 +80,7 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
         translationAvailable = false;
         // One notice per feature: the translator's key is the one that would restore patient-language text here.
         const i = notices.findIndex((n) => n.feature === 'Patient-language instructions');
-        const notice = { key: translated.key, feature: 'Patient-language instructions' };
+        const notice: KeyNotice = { key: translated.key, feature: 'Patient-language instructions', kind: translated.kind };
         if (i >= 0) notices[i] = notice;
         else notices.push(notice);
       } else {

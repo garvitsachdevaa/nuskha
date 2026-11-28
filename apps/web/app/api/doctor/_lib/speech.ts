@@ -11,7 +11,8 @@ const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 
 export const isLang = (v: unknown): v is LangCode => typeof v === 'string' && (LANGS as readonly string[]).includes(v);
 
-export type KeyNotice = { key: string; feature: string };
+/** kind 'PROVIDER': the service is configured but failed / doesn't support this language (not a missing key). */
+export type KeyNotice = { key: string; feature: string; kind?: 'KEY' | 'PROVIDER' };
 export const noticeOf = (e: KeyNotSetError): KeyNotice => ({ key: e.keyName, feature: e.feature });
 
 /**
@@ -81,19 +82,23 @@ export async function cachedTts(text: string, language: LangCode, voice?: string
   return `/api/files/${rel}`;
 }
 
-/** Runs `fn`; a KeyNotSetError becomes `{ notice }` instead of throwing. Other errors propagate. */
+/**
+ * Runs a provider call. A missing key → `{ notice }` (kind KEY). Any other provider failure (e.g. a language
+ * the speech/translation service doesn't support yet) → `{ notice }` (kind PROVIDER), logged, never a 500.
+ */
 export async function orNotice<T>(fn: () => Promise<T>): Promise<{ value: T; notice?: undefined } | { value?: undefined; notice: KeyNotice }> {
   try {
     return { value: await fn() };
   } catch (e) {
     if (e instanceof KeyNotSetError) return { notice: noticeOf(e) };
-    throw e;
+    console.warn('[speech] provider call failed:', e instanceof Error ? e.message : e);
+    return { notice: { key: 'provider', feature: 'Language service', kind: 'PROVIDER' } };
   }
 }
 
 /** For call scripts (A6): cached TTS URL, or '' when TTS is unavailable (captions-only call). */
 export async function speakOrSilent(text: string, language: string, voice?: string): Promise<string> {
   if (!isLang(language)) return '';
-  const r = await orNotice(() => cachedTts(text, language, voice));
+  const r = await orNotice(() => cachedTts(text, language, voice)); // any failure → captions only
   return r.value ?? '';
 }

@@ -1,7 +1,7 @@
 // Turns a caller's answer (keypad digit or words) into an Outcome for the call engine. Shared by the phone
 // simulator and real telephony (Twilio) so both behave the same.
-import { classifyDigit, classifySpeech, dangerSigns, type Outcome, type Step } from '@nuskha/domain';
-import { checkTeachback, classifyFollowup } from '@nuskha/agents';
+import { checkinDangers, classifyDigit, classifySpeech, type Outcome, type Step } from '@nuskha/domain';
+import { checkTeachback, classifyFollowup, parseAnswer } from '@nuskha/agents';
 import { KeyNotSetError } from '@nuskha/providers';
 import { isLang, orNotice, translateText } from '../../doctor/_lib/speech';
 
@@ -28,6 +28,16 @@ export async function fromWords(gather: Step, transcriptRaw: string, callLanguag
   const transcriptEn = en.value ?? '';
 
   let outcome: Outcome = classifySpeech(expect, [transcript, transcriptEn]);
+  // Yes/no style answers my keywords couldn't place → Dev's answer-parser (its own regex, then the LLM).
+  if (outcome === 'UNCLEAR' && (expect === 'YES_NO' || expect === 'TAKEN')) {
+    try {
+      const question = gather.say.at(-1)?.textEn ?? gather.say.at(-1)?.text ?? '';
+      const parsed = await parseAnswer({ question, answerType: 'YES_NO', answerText: transcriptEn || transcript });
+      if (parsed.kind === 'YES' || parsed.kind === 'NO') outcome = parsed.kind;
+    } catch (e) {
+      if (!(e instanceof KeyNotSetError)) throw e; // no AI key: stays UNCLEAR (asked again)
+    }
+  }
   if (outcome !== 'STOP' && expect === 'TEACHBACK') {
     try {
       outcome = await checkTeachback({ itemDescription: gather.teachback?.description ?? '', patientWordsEn: transcriptEn || transcript });
@@ -37,8 +47,8 @@ export async function fromWords(gather: Step, transcriptRaw: string, callLanguag
     }
   }
   if (outcome !== 'STOP' && expect === 'FEELING') {
-    // R7: deterministic danger screen first (any hit → DANGER), then the follow-up agent.
-    if (dangerSigns([transcript, transcriptEn]).length) outcome = 'DANGER';
+    // R7: deterministic danger screen first (my keywords ∪ Dev's red-flag rules; any hit → DANGER), then the agent.
+    if (checkinDangers(transcript, transcriptEn).length) outcome = 'DANGER';
     else {
       try {
         outcome = await classifyFollowup(transcriptEn || transcript);

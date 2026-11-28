@@ -6,6 +6,7 @@ import type { KeyNotice, MedicineOption, RxCheck, RxItemView, RxView, SignBlocke
 import { getJson, sendJson } from './api';
 import { DictateButton } from './DictateButton';
 import { SignaturePad } from './SignaturePad';
+import { Notice } from './Notice';
 
 type Row = {
   key: string;
@@ -679,7 +680,7 @@ function PreviewPanel({ rx }: { rx: RxView }) {
       {rx.previewStale && <p className="mb-2 text-sm font-semibold text-amber-700">The draft changed since this preview. Preview again before signing.</p>}
       {p.notices.map((n) => (
         <div key={`${n.key}-${n.feature}`} className="mb-2">
-          <KeyNotSet keyName={n.key} feature={n.feature} />
+          <Notice notice={n} />
         </div>
       ))}
       {!p.translationAvailable && <p className="mb-2 text-sm text-amber-800">English only: print and calls will use English, and the 🌅☀️🌙 icons carry the dosing.</p>}

@@ -24,7 +24,7 @@ export default async function PrintPage({ params, searchParams }: PageProps<'/rx
   // Not signed (R4), not yours, or no session: all look the same, so drafts and other cases can't be probed.
   if (!res.ok) notFound();
   const rx = res.data;
-  const L = labelsFor(rx.language) ?? undefined; // patient-language labels (null for English)
+  const L = labelsFor(rx.language, rx.labels) ?? undefined; // patient-language labels (null for English)
   const base = process.env.APP_BASE_URL || 'http://localhost:3000';
   const qr = await QRCode.toDataURL(`${base.replace(/\/$/, '')}/verify/${rx.qrToken}`, { margin: 1, width: 240, errorCorrectionLevel: 'M' });
   const signed = new Date(rx.signedAt);
