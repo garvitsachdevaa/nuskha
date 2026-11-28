@@ -164,6 +164,7 @@ The full list lives in `.env.example`, created in G1. Key groups:
 |---|---|---|---|
 | intake | Dev | fast | Complaint → `SymptomJson` |
 | considerations | Dev | smart | Doctor-only categories |
+| question-planner | Dev | fast | Rank-then-generate next adaptive question (prefers bank, generates when no bank question fits). Falls back to deterministic `nextQuestion` with no key. |
 | answer-parser | Dev | fast | Parse yes/no/number/choice answers (also used by calls) |
 | redflag | Dev | fast | Add flags missed by rules (never remove) |
 | report-summary | Dev | smart | OCR text → findings |

@@ -7,6 +7,6 @@
   "types": "./src/index.ts",
   "exports": { ".": "./src/index.ts" },
   "scripts": { "typecheck": "tsc --noEmit" },
-  "dependencies": { "zod": "^3.23.0", "@nuskha/contracts": "workspace:*", "@nuskha/providers": "workspace:*" },
+  "dependencies": { "zod": "^3.23.0", "@nuskha/contracts": "workspace:*", "@nuskha/providers": "workspace:*", "@nuskha/clinical": "workspace:*" },
   "devDependencies": { "typescript": "^5.6.0", "@types/node": "^20" }
 }

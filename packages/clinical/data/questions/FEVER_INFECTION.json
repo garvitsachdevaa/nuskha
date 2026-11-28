@@ -1,0 +1,17 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "FEVER_INFECTION",
+  "questions": [
+    { "id": "fever_days", "textEn": "How many days have you had the fever?", "answerType": "NUMBER", "priority": 1 },
+    { "id": "fever_peak", "textEn": "What is the highest temperature you measured (in degrees Celsius)?", "answerType": "NUMBER", "priority": 1 },
+    { "id": "chills", "textEn": "Did you feel chills or shivering?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "body_pain", "textEn": "Do you have body pain or headache?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "fever_pattern", "textEn": "Does the fever come and go, or is it constant all day?", "answerType": "CHOICE", "choices": ["comes and goes", "constant", "only at night"], "priority": 2 },
+    { "id": "fever_cough", "textEn": "Do you have a cough with the fever?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "urine_burn", "textEn": "Do you feel burning when you pass urine?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "sore_throat", "textEn": "Do you have a sore throat?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "mosquito_exposure", "textEn": "Are there many mosquitoes where you live?", "answerType": "YES_NO", "priority": 4 },
+    { "id": "contact_sick", "textEn": "Has anyone in your family or nearby been sick with similar fever?", "answerType": "YES_NO", "priority": 4 },
+    { "id": "travel_recent", "textEn": "Did you travel outside your village or town in the last 2 weeks?", "answerType": "YES_NO", "priority": 4 }
+  ]
+}

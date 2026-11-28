@@ -1,2 +1,2 @@
-// @nuskha/agents: filled in by later steps (see docs/guides).
-export {};
+export { planNextQuestion } from './question-planner';
+export type { PlanInput } from './question-planner';

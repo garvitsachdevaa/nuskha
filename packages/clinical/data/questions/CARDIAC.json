@@ -1,0 +1,18 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "CARDIAC",
+  "questions": [
+    { "id": "cardiac_history", "textEn": "Have you ever had a heart problem or a heart attack?", "answerType": "YES_NO", "historyKey": "CONDITION:heart disease", "priority": 1 },
+    { "id": "pain_on_exertion", "textEn": "Does the pain come when you walk fast or climb stairs?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "bp_history", "textEn": "Do you have high blood pressure?", "answerType": "YES_NO", "historyKey": "CONDITION:hypertension", "priority": 2 },
+    { "id": "diabetes_history", "textEn": "Do you have sugar (diabetes)?", "answerType": "YES_NO", "historyKey": "CONDITION:diabetes", "priority": 2 },
+    { "id": "pain_rest_relief", "textEn": "Does the pain get better when you sit and rest?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "pain_duration_min", "textEn": "How many minutes does the pain usually last?", "answerType": "NUMBER", "priority": 2 },
+    { "id": "palpitations", "textEn": "Do you feel your heart racing or skipping beats?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "ankle_swelling", "textEn": "Are your feet or ankles swollen in the evenings?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "tobacco", "textEn": "Do you smoke or chew tobacco?", "answerType": "YES_NO", "historyKey": "HABIT:tobacco", "priority": 3 },
+    { "id": "cholesterol_history", "textEn": "Has a doctor ever told you your cholesterol is high?", "answerType": "YES_NO", "historyKey": "CONDITION:high cholesterol", "priority": 4 },
+    { "id": "family_heart", "textEn": "Did a close family member have a heart attack before age 60?", "answerType": "YES_NO", "historyKey": "FAMILY:heart disease", "priority": 4 },
+    { "id": "sleep_breathless", "textEn": "Do you wake up at night short of breath?", "answerType": "YES_NO", "priority": 4 }
+  ]
+}

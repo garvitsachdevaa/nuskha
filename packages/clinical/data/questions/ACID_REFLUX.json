@@ -1,0 +1,16 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "ACID_REFLUX",
+  "questions": [
+    { "id": "acidity_history", "textEn": "Do you often get acidity or heartburn?", "answerType": "YES_NO", "historyKey": "CONDITION:acidity", "priority": 1 },
+    { "id": "worse_after_food", "textEn": "Does the burning get worse after meals?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "throat_burn", "textEn": "Do you feel burning in the throat or a sour taste?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "worse_lying_down", "textEn": "Is it worse when you lie down or at night?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "antacid_use", "textEn": "Do you take antacids regularly (like Gelusil or Pan-D)?", "answerType": "YES_NO", "historyKey": "MEDICATION:antacid", "priority": 2 },
+    { "id": "spicy_food_recent", "textEn": "Did you eat spicy or oily food recently?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "empty_stomach_hunger", "textEn": "Does it get better after drinking water or eating something?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "painkiller_use", "textEn": "Do you take painkillers regularly (like Combiflam or Ibuprofen)?", "answerType": "YES_NO", "historyKey": "MEDICATION:nsaid", "priority": 3 },
+    { "id": "weight_loss", "textEn": "Have you lost weight without trying in the last 2–3 months?", "answerType": "YES_NO", "priority": 4 },
+    { "id": "difficulty_swallow", "textEn": "Do you have difficulty swallowing food?", "answerType": "YES_NO", "priority": 4 }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "URINARY",
+  "questions": [
+    { "id": "urine_burning", "textEn": "Do you feel burning when you pass urine?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "urine_frequency", "textEn": "Do you need to pass urine very often?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "urine_colour", "textEn": "What colour is your urine: normal, dark yellow, red, or very pale?", "answerType": "CHOICE", "choices": ["normal", "dark yellow", "red", "very pale"], "priority": 2 },
+    { "id": "flank_pain", "textEn": "Do you feel pain in your lower back, on one side?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "stone_history", "textEn": "Have you had kidney stones before?", "answerType": "YES_NO", "historyKey": "CONDITION:kidney stones", "priority": 3 },
+    { "id": "night_urination", "textEn": "Do you have to get up at night to pass urine?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "diabetes_urinary", "textEn": "Do you have diabetes or high sugar?", "answerType": "YES_NO", "historyKey": "CONDITION:diabetes", "priority": 3 }
+  ]
+}
