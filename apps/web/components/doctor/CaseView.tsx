@@ -6,6 +6,7 @@ import type { Fact } from '@nuskha/contracts';
 import type { CaseView as CaseViewData, Citation, HistoryView, ReportView } from './types';
 import { resolveCitation, formatVitals, summaryLines, type ResolvedSource } from './citations';
 import { SourcePanel } from './SourcePanel';
+import { AskPanel, type AskTab } from './AskPanel';
 import { Countdown, UrgencyBadge, useNow } from './ui';
 import { getJson, isUnauthenticated, sendJson } from './api';
 
@@ -35,6 +36,8 @@ export function CaseView({ caseId }: { caseId: string }) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [source, setSource] = useState<ResolvedSource | null>(null);
   const [requested, setRequested] = useState<string | null>(null);
+  const [ask, setAsk] = useState<{ open: boolean; tab: AskTab }>({ open: false, tab: 'ai' });
+  const [newAnswer, setNewAnswer] = useState(false);
   const now = useNow(1000);
 
   const fetchCase = useCallback(async (): Promise<LoadState> => {
@@ -252,8 +255,19 @@ export function CaseView({ caseId }: { caseId: string }) {
 
       {/* Action bar */}
       <nav className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap justify-center gap-2 border-t bg-white p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.05)]">
-        <ActionButton label="Ask AI" soon="A3" />
-        <ActionButton label="Ask patient" soon="A3" />
+        <button onClick={() => setAsk({ open: true, tab: 'ai' })} className="rounded border px-3 py-2 text-sm hover:bg-gray-100">
+          Ask AI
+        </button>
+        <button
+          onClick={() => {
+            setNewAnswer(false);
+            setAsk({ open: true, tab: 'patient' });
+          }}
+          className="relative rounded border px-3 py-2 text-sm hover:bg-gray-100"
+        >
+          Ask patient
+          {newAnswer && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-green-500" aria-label="New answer" />}
+        </button>
         <ActionButton label="Start video" soon="A8" />
         <ActionButton label="Dictate prescription" soon="A4" primary />
         <ActionButton label="Refer" soon="a later step" />
@@ -261,6 +275,18 @@ export function CaseView({ caseId }: { caseId: string }) {
           Return to queue
         </Link>
       </nav>
+
+      <AskPanel
+        caseId={c.id}
+        doctorId={c.viewerDoctorId}
+        patientLanguage={c.patient.language}
+        open={ask.open}
+        tab={ask.tab}
+        onTab={(tab) => setAsk({ open: true, tab })}
+        onClose={() => setAsk((a) => ({ ...a, open: false }))}
+        onOpenCitation={open}
+        onPatientAnswer={() => setNewAnswer(true)}
+      />
 
       {source && <SourcePanel source={source} onClose={() => setSource(null)} />}
     </div>

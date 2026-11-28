@@ -74,6 +74,7 @@ export const GET = withKeyHandling(async (_req: Request, ctx: RouteContext<'/api
 
   const view: CaseView = {
     id: c.id,
+    viewerDoctorId: doctorId,
     status: c.status,
     urgency: c.urgency,
     consultMode: c.consultMode,

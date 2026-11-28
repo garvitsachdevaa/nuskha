@@ -73,6 +73,8 @@ export type HistoryView = {
 
 export type CaseView = {
   id: string;
+  /** The doctor viewing the case (for the realtime room doctor:<id>). */
+  viewerDoctorId: string;
   status: string;
   urgency: Urgency;
   consultMode: string;
@@ -99,3 +101,23 @@ export type CaseView = {
 export type AccessDenied = { error: 'ACCESS_EXPIRED' | 'NO_ACCESS'; reason: 'ACCESS_EXPIRED' | 'NO_ACCESS' };
 
 export type { Citation };
+
+export type KeyNotice = { key: string; feature: string };
+
+/** One cross-question entry (Ask-AI answer or Ask-patient question/answer). */
+export type QaItem = {
+  id: string;
+  kind: 'AI' | 'PATIENT';
+  question: string;
+  questionLang: string;
+  questionEn: string | null;
+  /** AI: answer in the doctor's language. PATIENT: the patient's answer in their own language. */
+  answer: string | null;
+  answerEn: string | null;
+  /** AI only: false = "Not in records". */
+  available: boolean | null;
+  citations: Citation[];
+  status: 'answered' | 'sent' | 'patient_left';
+  createdAt: string;
+  answeredAt: string | null;
+};

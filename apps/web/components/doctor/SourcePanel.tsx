@@ -11,7 +11,7 @@ export function SourcePanel({ source, onClose }: { source: ResolvedSource; onClo
     <div
       role="dialog"
       aria-label="Citation source"
-      className="fixed inset-x-4 bottom-20 z-40 mx-auto max-w-xl rounded-xl border bg-white p-4 shadow-2xl"
+      className="fixed inset-x-4 bottom-20 z-50 mx-auto max-w-xl rounded-xl border bg-white p-4 shadow-2xl"
     >
       <div className="mb-2 flex items-start justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Source · {source.citation.label}</p>
