@@ -51,34 +51,8 @@ export function isoWeek(d: Date): string {
   return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-/**
- * Record a de-identified radar event. No patient id, no phone, no name.
- * Garvit's G8 may replace the body with a richer helper; the DB write stays the same.
- */
-export async function recordRadarEvent(input: {
-  boothId: string;
-  cluster: RadarCluster;
-  age: number | null | undefined;
-  sex: 'MALE' | 'FEMALE' | 'OTHER' | null | undefined;
-}): Promise<void> {
-  const booth = await prisma.booth.findUnique({
-    where: { id: input.boothId },
-    select: { state: true, district: true, block: true, villageCode: true },
-  });
-  if (!booth) return;
-  await prisma.radarEvent.create({
-    data: {
-      state: booth.state,
-      district: booth.district,
-      block: booth.block,
-      villageCode: booth.villageCode,
-      cluster: input.cluster,
-      ageBand: ageBand(input.age ?? null),
-      sex: input.sex ?? 'OTHER',
-      week: isoWeek(new Date()),
-    },
-  });
-}
+// recordRadarEvent lives in ./radar.ts (Garvit, G8) — same DB write (area from the booth, no patient id),
+// plus cluster validation and the consent check. The submit route imports it from @nuskha/domain.
 
 /**
  * Strip doctor-only data (R3) before any booth / patient / telephony response touches a Case.

@@ -52,6 +52,7 @@ export const messages = {
   'ur-IN': ur,
 } as const;
 export type MessageLang = keyof typeof messages;
+export const UI_LANGS = Object.keys(messages) as MessageLang[];
 
 export { en as EN_MESSAGES };
 export type StringTree = typeof en;
@@ -70,10 +71,39 @@ export type ConsentKind = (typeof CONSENT_TYPES)[number];
  * instead of silently falling back to English for a non-English-speaking patient.
  */
 export function consentText(lang: string, type: ConsentKind, version = 'v1'): string | null {
-  const m = (messages as Record<string, typeof en | undefined>)[lang];
+  // Only `consent` is read here; languages differ in which other sections they have (e.g. `patient`).
+  const m = (messages as unknown as Record<string, { consent: Record<string, unknown> } | undefined>)[lang];
   if (!m) return null;
   const byVersion = m.consent[type] as Record<string, string> | undefined;
   return byVersion?.[version] ?? null;
+}
+
+/** Dotted keys of a nested string object, e.g. "patient.today.title". */
+type Leaves<T, P extends string = ''> = {
+  [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
+}[keyof T & string];
+export type MessageKey = Leaves<typeof en>;
+
+/** UI language for a BCP-47 code: falls back to English when we have no strings for that language. */
+export const uiLang = (lang: string | null | undefined): MessageLang =>
+  lang && lang in messages ? (lang as MessageLang) : 'en-IN';
+
+function lookup(obj: unknown, key: string): string | undefined {
+  let cur: unknown = obj;
+  for (const part of key.split('.')) {
+    if (!cur || typeof cur !== 'object') return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+  }
+  return typeof cur === 'string' ? cur : undefined;
+}
+
+/**
+ * Patient-app strings: translate with {var} placeholders. Missing in that language → English → the key.
+ * (Languages beyond hi/te/en have no `patient.*` strings yet, so they show English for now.)
+ */
+export function t(lang: string, key: MessageKey, vars: Record<string, string | number> = {}): string {
+  const raw = lookup(messages[uiLang(lang)], key) ?? lookup(en, key) ?? key;
+  return raw.replace(/\{(\w+)\}/g, (_, v: string) => (v in vars ? String(vars[v]) : `{${v}}`));
 }
 
 /**

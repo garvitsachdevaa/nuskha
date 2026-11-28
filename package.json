@@ -11,12 +11,16 @@
     "db:up": "docker compose up -d db",
     "db:migrate": "pnpm --filter @nuskha/db migrate",
     "db:seed": "pnpm --filter @nuskha/db seed",
+    "db:seed:demo": "pnpm --filter @nuskha/db seed:demo",
     "db:studio": "pnpm --filter @nuskha/db studio",
     "format": "prettier --write .",
     "up": "docker compose up --build",
     "down": "docker compose down"
   },
   "devDependencies": {
+    "@nuskha/contracts": "workspace:*",
+    "@nuskha/db": "workspace:*",
+    "@nuskha/domain": "workspace:*",
     "prettier": "^3.3.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",

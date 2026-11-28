@@ -64,6 +64,40 @@ export async function revokeAccess(grantId: string, patientId: string): Promise<
   return true;
 }
 
+/** Patient's own view: doctors who can currently see their records + pending re-access requests. */
+export async function patientAccessList(patientId: string, now: Date = new Date()) {
+  const cutoff = new Date(now.getTime() - accessGraceMinutes() * 60_000);
+  const [grants, calls] = await Promise.all([
+    prisma.accessGrant.findMany({
+      where: { case: { patientId }, revokedAt: null, expiresAt: { gt: cutoff } },
+      include: {
+        doctor: { select: { name: true, specialties: true } },
+        case: { select: { createdAt: true, chiefComplaintEn: true } },
+      },
+      orderBy: { expiresAt: 'desc' },
+    }),
+    prisma.callLog.findMany({
+      where: { patientId, type: 'CONSENT', status: { in: ['QUEUED', 'RINGING'] } },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ]);
+  return {
+    grants: grants.map((g) => ({
+      id: g.id,
+      caseId: g.caseId,
+      doctorName: g.doctor.name,
+      specialties: g.doctor.specialties,
+      visit: { date: g.case.createdAt, complaint: g.case.chiefComplaintEn },
+      grantedAt: g.grantedAt,
+      expiresAt: g.expiresAt,
+    })),
+    requests: calls
+      .map((c) => ({ c, s: c.script as Partial<AccessRequestScript> }))
+      .filter(({ s }) => s?.kind === 'ACCESS_REQUEST')
+      .map(({ c, s }) => ({ callId: c.id, caseId: s.caseId, doctorName: s.doctorName, requestedAt: c.createdAt })),
+  };
+}
+
 export type AccessRequestScript = {
   kind: 'ACCESS_REQUEST';
   caseId: string;

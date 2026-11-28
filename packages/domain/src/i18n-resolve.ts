@@ -91,7 +91,8 @@ function mergeByShape<T>(source: T, overlay: unknown): T {
 
 export async function resolveBoothStrings(lang: string): Promise<ResolvedTree> {
   if (isFullySupported(lang)) {
-    const tree = (messages as Record<string, StringTree | undefined>)[lang] ?? EN;
+    // Languages differ in which sections they carry (only en/hi/te have `patient.*`); the booth reads `booth`/`consent`.
+    const tree = (messages as unknown as Record<string, StringTree | undefined>)[lang] ?? EN;
     return { ...tree, _source: 'static' };
   }
 

@@ -5,3 +5,6 @@ export * from './case';
 export * from './prescription';
 export * from './socket';
 export * from './api';
+export * from './specialty';
+export * from './radar';
+export * from './calls';

@@ -16,6 +16,87 @@
       "v1": "The doctor would like to see you on a video call. The call is not recorded. Do you agree?"
     }
   },
+  "patient": {
+    "hello": "Namaste, {name}",
+    "logout": "Log out",
+    "language": "Language",
+    "readAloud": "Read aloud",
+    "reading": "Reading…",
+    "error": "Something went wrong. Please try again.",
+    "nav": {
+      "today": "Today",
+      "history": "Visits",
+      "reminders": "Reminders",
+      "access": "Access",
+      "book": "Book"
+    },
+    "today": {
+      "title": "Today's medicines",
+      "none": "No medicines due today.",
+      "markTaken": "I took it",
+      "taken": "Taken",
+      "missed": "Missed",
+      "due": "Due",
+      "summaryNone": "You have no medicines due today.",
+      "summary": "You have {n} medicine times today.",
+      "item": "At {time}: {medicines}."
+    },
+    "history": {
+      "title": "Your visits",
+      "none": "No visits yet.",
+      "visit": "Visit on {date}",
+      "doctor": "Doctor",
+      "waiting": "Waiting for the doctor's prescription",
+      "medicines": "Medicines",
+      "days": "{n} days",
+      "advice": "Advice",
+      "followUp": "See the doctor again in {n} days.",
+      "dangerSigns": "Come back immediately if",
+      "alternatives": "If not available, the doctor allows",
+      "reports": "Your reports",
+      "noReports": "No reports uploaded.",
+      "open": "Open",
+      "summary": "You have {n} visits.",
+      "beforeFood": "Before food",
+      "afterFood": "After food"
+    },
+    "reminders": {
+      "title": "Reminder calls",
+      "none": "You have no reminder calls. You can say yes to reminders on the phone call after your visit.",
+      "on": "Reminder calls are on",
+      "off": "Reminder calls are stopped",
+      "stop": "Stop reminder calls",
+      "resume": "Start reminder calls again",
+      "callTime": "Call time",
+      "save": "Save time",
+      "saved": "Saved",
+      "summaryOn": "Reminder calls are on.",
+      "summaryOff": "Reminder calls are stopped."
+    },
+    "access": {
+      "title": "Who can see your records",
+      "none": "No doctor can see your records right now.",
+      "until": "Until {time}",
+      "revoke": "Remove access",
+      "requests": "Doctors asking to see your records",
+      "allow": "Allow",
+      "deny": "Don't allow",
+      "summary": "{n} doctors can see your records."
+    },
+    "book": {
+      "title": "Book a visit",
+      "specialty": "What kind of doctor?",
+      "notSure": "Not sure",
+      "where": "Where?",
+      "booth": "At the health centre",
+      "video": "Video call from home",
+      "when": "When?",
+      "confirm": "Book",
+      "booked": "Booked for {time}",
+      "upcoming": "Your bookings",
+      "summary": "Choose the doctor, the place and the time, then press Book."
+    }
+  },
   "booth": {
     "greeting": "Welcome to Nuskha. Please tap your language.",
     "yes": "Yes",

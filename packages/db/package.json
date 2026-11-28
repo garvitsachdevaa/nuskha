@@ -15,6 +15,7 @@
     "generate": "prisma generate",
     "seed": "tsx src/seed.ts",
     "seed:if-empty": "tsx src/seed.ts --if-empty",
+    "seed:demo": "tsx src/seed-demo.ts",
     "deploy-and-seed": "prisma migrate deploy && tsx src/seed.ts --if-empty",
     "studio": "prisma studio",
     "typecheck": "tsc --noEmit"
