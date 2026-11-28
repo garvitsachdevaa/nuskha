@@ -121,3 +121,79 @@ export type QaItem = {
   createdAt: string;
   answeredAt: string | null;
 };
+
+// ---------------------------------------------------------------------------
+// Prescriptions (A4)
+// ---------------------------------------------------------------------------
+export type RxCheck =
+  | { ok: true }
+  | { ok: false; reason: 'UNKNOWN_MEDICINE' | 'NOT_ALLOWED_IN_TELECONSULT' }
+  | { ok: false; reason: 'NEEDS_VIDEO_OR_FOLLOWUP'; suggestMode: 'VIDEO' };
+
+export type RxItemView = {
+  id: string;
+  medicineGeneric: string;
+  medicineBrand: string | null;
+  strength: string | null;
+  form: string | null;
+  dose: string;
+  frequency: string;
+  timing: 'BEFORE_FOOD' | 'AFTER_FOOD' | 'ANY';
+  durationDays: number;
+  instructionsEn: string | null;
+  allowedAlternatives: string[];
+  category: string | null;
+  confirmedByDoctor: boolean;
+  unclear: boolean;
+  check: RxCheck;
+};
+
+export type RxPreview = {
+  language: string;
+  translationAvailable: boolean;
+  source: 'agent' | 'template' | 'template+translate';
+  advicePatient: string;
+  items: { id: string; instructionsPatient: string }[];
+  dangerSignsPatient: string[];
+  callSegments: { id: string; text: string }[];
+  /** English back-translation of the patient text, for the doctor to check. null = not needed / unavailable. */
+  backTranslation: { advice: string; items: { id: string; text: string }[]; dangerSigns: string[] } | null;
+  audioUrl: string | null;
+  notices: KeyNotice[];
+  hash: string;
+  generatedAt: string;
+};
+
+export type RxView = {
+  id: string;
+  caseId: string;
+  status: 'DRAFT' | 'SIGNED';
+  consultMode: 'ASYNC' | 'LIVE_AUDIO' | 'VIDEO';
+  isFirstConsult: boolean;
+  provisionalDiagnosis: string | null;
+  adviceEn: string | null;
+  followUpDays: number | null;
+  dangerSigns: string[];
+  dictationText: string | null;
+  dictationAudioUrl: string | null;
+  signedAt: string | null;
+  items: RxItemView[];
+  dropped: { name: string; reason: string }[];
+  droppedAlternatives: { medicine: string; alternative: string; reason: string }[];
+  preview: RxPreview | null;
+  previewStale: boolean;
+  doctor: { name: string; qualification: string; registrationNumber: string; hasSignature: boolean };
+  rulesVersion: string;
+  catalogVersion: string;
+};
+
+export type MedicineOption = {
+  generic: string;
+  brands: string[];
+  strengths: string[];
+  forms: string[];
+  category: string;
+  purposeEn: string;
+};
+
+export type SignBlocker = { code: string; itemId?: string; detail?: string };

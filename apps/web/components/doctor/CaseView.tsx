@@ -7,6 +7,7 @@ import type { CaseView as CaseViewData, Citation, HistoryView, ReportView } from
 import { resolveCitation, formatVitals, summaryLines, type ResolvedSource } from './citations';
 import { SourcePanel } from './SourcePanel';
 import { AskPanel, type AskTab } from './AskPanel';
+import { RxEditor } from './RxEditor';
 import { Countdown, UrgencyBadge, useNow } from './ui';
 import { getJson, isUnauthenticated, sendJson } from './api';
 
@@ -38,6 +39,7 @@ export function CaseView({ caseId }: { caseId: string }) {
   const [requested, setRequested] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ open: boolean; tab: AskTab }>({ open: false, tab: 'ai' });
   const [newAnswer, setNewAnswer] = useState(false);
+  const [rxOpen, setRxOpen] = useState(false);
   const now = useNow(1000);
 
   const fetchCase = useCallback(async (): Promise<LoadState> => {
@@ -269,7 +271,9 @@ export function CaseView({ caseId }: { caseId: string }) {
           {newAnswer && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-green-500" aria-label="New answer" />}
         </button>
         <ActionButton label="Start video" soon="A8" />
-        <ActionButton label="Dictate prescription" soon="A4" primary />
+        <button onClick={() => setRxOpen(true)} className="rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800">
+          {c.status === 'SIGNED' ? 'View prescription' : c.status === 'RX_DRAFTED' ? 'Open prescription draft' : 'Dictate prescription'}
+        </button>
         <ActionButton label="Refer" soon="a later step" />
         <Link href="/doctor" className="rounded border px-3 py-2 text-sm hover:bg-gray-100">
           Return to queue
@@ -287,6 +291,8 @@ export function CaseView({ caseId }: { caseId: string }) {
         onOpenCitation={open}
         onPatientAnswer={() => setNewAnswer(true)}
       />
+
+      {rxOpen && <RxEditor caseId={c.id} onClose={() => setRxOpen(false)} onCaseChanged={() => void reload()} />}
 
       {source && <SourcePanel source={source} onClose={() => setSource(null)} />}
     </div>

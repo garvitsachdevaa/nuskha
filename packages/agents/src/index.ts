@@ -9,3 +9,14 @@ export {
   type CaseSource,
   type CrossQuestionResult,
 } from './cross-question';
+export { structureDictation } from './rx-structurer';
+export {
+  explainPrescription,
+  validateExplainer,
+  templateExplanation,
+  templateItemInstruction,
+  ExplainerOutputSchema,
+  type ExplainerInput,
+  type ExplainerItem,
+  type ExplainerOutput,
+} from './patient-explainer';
