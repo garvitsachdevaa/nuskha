@@ -1,0 +1,42 @@
+// Server-side session (HTTP-only JWT cookie) + role checks for API routes.
+import { cookies } from 'next/headers';
+import { NextResponse } from 'next/server';
+import { SESSION_COOKIE, signSession, verifySession, type Session, type StaffRole } from './session';
+
+export type { Session, StaffRole } from './session';
+
+export async function createSession(s: Session) {
+  const token = await signSession(s);
+  (await cookies()).set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 12 * 60 * 60,
+  });
+}
+
+export async function getSession(): Promise<Session | null> {
+  return verifySession((await cookies()).get(SESSION_COOKIE)?.value);
+}
+
+export async function clearSession() {
+  (await cookies()).delete(SESSION_COOKIE);
+}
+
+export type Role = StaffRole | 'PATIENT';
+
+/**
+ * Use at the top of every protected API route:
+ *   const auth = await requireRole('DOCTOR');
+ *   if (auth instanceof Response) return auth;
+ *   auth.session ...
+ * No session → 401. Wrong role → 403. No roles given → any logged-in user.
+ */
+export async function requireRole(...roles: Role[]): Promise<{ session: Session } | Response> {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
+  if (roles.length === 0) return { session };
+  const role: Role = session.kind === 'patient' ? 'PATIENT' : session.role;
+  if (!roles.includes(role)) return NextResponse.json({ error: 'FORBIDDEN', role }, { status: 403 });
+  return { session };
+}
