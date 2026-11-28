@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@next/env": "16.4.6",
     "@nuskha/agents": "workspace:*",
     "@nuskha/clinical": "workspace:*",
     "@nuskha/contracts": "workspace:*",
@@ -18,9 +19,13 @@
     "@nuskha/i18n": "workspace:*",
     "@nuskha/providers": "workspace:*",
     "@prisma/client": "6.19.3",
+    "bcryptjs": "^3.0.3",
+    "jose": "^6.2.18",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "socket.io-client": "^4.8.4",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

@@ -1,1 +1,19 @@
-{}
+{
+  "consent": {
+    "DATA": {
+      "v1": "Nuskha will record what you say and your health readings so a government doctor can help you. Your information is kept safe and used only for your care. Do you agree?"
+    },
+    "SHARE_DOCTOR": {
+      "v1": "Can we share your health details with a government doctor for this visit? The doctor can see them only for a limited time. Do you agree?"
+    },
+    "CALLS": {
+      "v1": "Can Nuskha call your phone to explain your medicines, remind you to take them, and ask how you are feeling? You can say 'stop calls' at any time. Do you agree?"
+    },
+    "RADAR": {
+      "v1": "Can we use your symptoms, without your name or phone number, to help the health department spot disease outbreaks early? Do you agree?"
+    },
+    "VIDEO": {
+      "v1": "The doctor would like to see you on a video call. The call is not recorded. Do you agree?"
+    }
+  }
+}
