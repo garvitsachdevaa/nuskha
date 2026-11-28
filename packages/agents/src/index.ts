@@ -6,6 +6,14 @@ export { runConsiderations, runConsiderationsWithRationale, ConsiderationsOut } 
 export { parseAnswer, AnswerOut } from './answer-parser';
 export type { AnswerParseInput } from './answer-parser';
 export { runRedflagAgent, RedflagOut } from './redflag';
+export { summariseReport, ReportSummarySchema, type ReportSummary } from './report-summary';
+export { buildCasePackage, type CaseSummaryInput } from './case-summary';
+export {
+  applyCorrection,
+  CorrectionSchema,
+  type CorrectionResult,
+  type CorrectionField,
+} from './correction';
 export {
   crossQuestion,
   buildCaseSources,

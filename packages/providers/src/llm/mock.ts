@@ -13,6 +13,7 @@ import radarMapper from './fixtures/radar-mapper.json';
 import translate from './fixtures/translate.json';
 import considerations from './fixtures/considerations.json';
 import answerParser from './fixtures/answer-parser.json';
+import correction from './fixtures/correction.json';
 
 /**
  * Canned agent outputs, keyed by the `#agent:<name>` tag that starts every agent's system prompt.
@@ -33,6 +34,7 @@ export const MOCK_FIXTURES: Record<string, unknown> = {
   translate,
   considerations,
   'answer-parser': answerParser,
+  correction,
 };
 
 export function agentTag(system: string): string | null {
