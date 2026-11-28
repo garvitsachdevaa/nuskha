@@ -1,6 +1,8 @@
 // @nuskha/domain. Owners: session machine (Dev); routing, calls, followup, prescribing (Abhinav);
 // access, consent, radar, audit (Garvit).
 export { assignCase } from './routing';
+export { canTransition, assertTransition, type State } from './session-machine';
+export { emptyContext, readContext, type BoothContext } from './booth-context';
 export { auditLog, SYSTEM, type AuditActor } from './audit';
 export {
   grantAccess,
