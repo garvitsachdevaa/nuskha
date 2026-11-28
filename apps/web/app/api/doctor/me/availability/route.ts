@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@nuskha/db';
 import { withKeyHandling } from '@/lib/api';
 import { requireDoctor } from '../../_lib/doctor-auth';
-import { auditDoctor } from '../../_lib/audit';
+import { audit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +11,7 @@ const MAX_QUEUE_LIMIT = 50;
 // PATCH /api/doctor/me/availability { available?, maxQueue? }
 // Going unavailable only stops NEW assignments; current cases stay with the doctor.
 export const PATCH = withKeyHandling(async (req: Request) => {
-  const auth = requireDoctor(req);
+  const auth = await requireDoctor();
   if (auth instanceof Response) return auth;
 
   let body: unknown;
@@ -45,7 +45,7 @@ export const PATCH = withKeyHandling(async (req: Request) => {
     select: { id: true, available: true, maxQueue: true },
   });
 
-  await auditDoctor(auth.doctorId, 'doctor.availability.update', 'Doctor', auth.doctorId, {
+  await audit(auth.session, 'doctor.availability.update', 'Doctor', auth.doctorId, {
     available: doctor.available,
     maxQueue: doctor.maxQueue,
   });

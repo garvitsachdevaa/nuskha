@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@nuskha/db';
 import { withKeyHandling } from '@/lib/api';
+import { canAccessCase } from '@nuskha/domain';
+import { audit } from '@/lib/audit';
 import { requireDoctor } from '../../../../../_lib/doctor-auth';
-import { auditDoctor } from '../../../../../_lib/audit';
-import { canAccessCase } from '../../../../../_lib/access';
 
 export const dynamic = 'force-dynamic';
 
 // POST /api/doctor/cases/[id]/history/[itemId]/confirm: the doctor confirms a history item that
 // was proposed from a report; its source becomes DOCTOR.
 export const POST = withKeyHandling(
-  async (req: Request, ctx: RouteContext<'/api/doctor/cases/[id]/history/[itemId]/confirm'>) => {
-    const auth = requireDoctor(req);
+  async (_req: Request, ctx: RouteContext<'/api/doctor/cases/[id]/history/[itemId]/confirm'>) => {
+    const auth = await requireDoctor();
     if (auth instanceof Response) return auth;
     const { id, itemId } = await ctx.params;
 
@@ -32,7 +32,7 @@ export const POST = withKeyHandling(
       data: { source: 'DOCTOR' },
       select: { id: true, source: true },
     });
-    await auditDoctor(auth.doctorId, 'history.confirm', 'MedicalHistoryItem', itemId, {
+    await audit(auth.session, 'history.confirm', 'MedicalHistoryItem', itemId, {
       caseId: id,
       previousSource: item.source,
       sourceRef: item.sourceRef,

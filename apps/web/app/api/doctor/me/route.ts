@@ -7,8 +7,8 @@ import { requireDoctor } from '../_lib/doctor-auth';
 export const dynamic = 'force-dynamic';
 
 // GET /api/doctor/me: header info for the doctor app (name, availability, queue limit).
-export const GET = withKeyHandling(async (req: Request) => {
-  const auth = requireDoctor(req);
+export const GET = withKeyHandling(async () => {
+  const auth = await requireDoctor();
   if (auth instanceof Response) return auth;
   const d = await prisma.doctor.findUnique({
     where: { id: auth.doctorId },

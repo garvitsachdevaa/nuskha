@@ -1,21 +1,35 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useRef, useState } from 'react';
 import type { DoctorMe, QueueItem, Urgency } from './types';
+import { ROOMS } from '@nuskha/contracts';
+import { useRealtime } from '@/components/useRealtime';
 import { Countdown, UrgencyBadge, playAlert, useNow, usePolling } from './ui';
-import { DoctorPicker, useDemoDoctor } from './demo-identity';
+import { getJson, isUnauthenticated, logout, sendJson } from './api';
 
 type Toast = { id: string; caseId: string; text: string; loud: boolean };
 
-const POLL_MS = 10_000;
+// Realtime (case:new / case:sla_nudge) is the primary signal; this poll is a fallback if the worker is down.
+const POLL_MS = 30_000;
+
+/** Joins the doctor's realtime room once their id is known (useRealtime needs a stable room). */
+function DoctorRealtime({ doctorId, onNew, onNudge }: { doctorId: string; onNew: () => void; onNudge: (caseId: string) => void }) {
+  useRealtime(ROOMS.doctor(doctorId), {
+    'case:new': () => onNew(),
+    'case:sla_nudge': (p: { caseId: string }) => onNudge(p.caseId),
+  });
+  return null;
+}
 
 export function QueueView() {
-  const { doctorId, setDoctorId, doctors, ready, doctorFetch } = useDemoDoctor();
+  const router = useRouter();
   const [me, setMe] = useState<DoctorMe | null>(null);
   const [items, setItems] = useState<QueueItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [savingAvail, setSavingAvail] = useState(false);
+  const [serverNudges, setServerNudges] = useState<Set<string>>(new Set());
   const known = useRef<Set<string> | null>(null);
   const now = useNow(1000);
 
@@ -26,11 +40,11 @@ export function QueueView() {
   }, []);
 
   const load = useCallback(async () => {
-    if (!doctorId) return;
-    const [q, m] = await Promise.all([
-      doctorFetch<{ items: QueueItem[] }>('/api/doctor/queue'),
-      doctorFetch<DoctorMe>('/api/doctor/me'),
-    ]);
+    const [q, m] = await Promise.all([getJson<{ items: QueueItem[] }>('/api/doctor/queue'), getJson<DoctorMe>('/api/doctor/me')]);
+    if (isUnauthenticated(q)) {
+      router.replace('/login?next=/doctor');
+      return;
+    }
     if (m.ok) setMe(m.data);
     if (!q.ok) {
       setError('error' in q ? `Could not load the queue (${q.error})` : 'Could not load the queue');
@@ -39,7 +53,7 @@ export function QueueView() {
     setError(null);
     setItems(q.data.items);
 
-    // case:new equivalent: alert on cases that weren't in the previous poll (not on first load).
+    // Alert on cases that weren't in the previous load (not on first load). Triggered by case:new or the poll.
     const ids = new Set(q.data.items.map((i) => i.caseId));
     if (known.current) {
       for (const i of q.data.items) {
@@ -55,37 +69,38 @@ export function QueueView() {
       }
     }
     known.current = ids;
-  }, [doctorId, doctorFetch, pushToast]);
+  }, [pushToast, router]);
 
-  // Stand-in for useRealtime(ROOMS.doctor(id), { 'case:new', 'case:sla_nudge' }) until G5 is on this branch.
   usePolling(() => void load(), POLL_MS, [load]);
 
-  const switchDoctor = (id: string | null) => {
-    known.current = null;
-    setItems(null);
-    setMe(null);
-    setDoctorId(id);
-  };
+  const onNudge = useCallback(
+    (caseId: string) => {
+      playAlert(false);
+      setServerNudges((prev) => new Set(prev).add(caseId));
+      void load();
+    },
+    [load],
+  );
 
   const toggleAvailable = async () => {
     if (!me) return;
     setSavingAvail(true);
-    const r = await doctorFetch<{ available: boolean; maxQueue: number }>('/api/doctor/me/availability', {
-      method: 'PATCH',
-      body: JSON.stringify({ available: !me.available }),
+    const r = await sendJson<{ available: boolean; maxQueue: number }>('/api/doctor/me/availability', 'PATCH', {
+      available: !me.available,
     });
     if (r.ok) setMe({ ...me, ...r.data });
     setSavingAvail(false);
   };
 
   const createDemoCase = async (urgency: Urgency) => {
-    await doctorFetch('/api/dev/demo-case', { method: 'POST', body: JSON.stringify({ urgency }) });
+    await sendJson('/api/dev/demo-case', 'POST', { urgency });
     void load();
   };
 
-  // case:sla_nudge equivalent: unopened cases past half their SLA window.
+  // Unopened cases the server nudged (case:sla_nudge) or that are past half their SLA window.
   const nudges = (items ?? []).filter((i) => {
     if (i.openedAt || !i.slaDueAt || !i.assignedAt) return false;
+    if (serverNudges.has(i.caseId)) return true;
     const due = new Date(i.slaDueAt).getTime();
     const start = new Date(i.assignedAt).getTime();
     return now >= start + (due - start) / 2;
@@ -93,6 +108,7 @@ export function QueueView() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {me && <DoctorRealtime doctorId={me.id} onNew={() => void load()} onNudge={onNudge} />}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-3">
         <div>
           <h1 className="text-xl font-bold">Nuskha · Doctor queue</h1>
@@ -115,7 +131,9 @@ export function QueueView() {
               {me.available ? '● Available' : '○ Unavailable'}
             </button>
           )}
-          {ready && <DoctorPicker doctors={doctors} value={doctorId} onChange={switchDoctor} />}
+          <button onClick={() => void logout().then(() => router.replace('/login'))} className="text-sm text-gray-600 hover:underline">
+            Log out
+          </button>
         </div>
       </header>
 
@@ -139,11 +157,6 @@ export function QueueView() {
       </div>
 
       <main className="mx-auto max-w-4xl p-4">
-        {!doctorId && (
-          <p className="rounded-lg border bg-white p-6 text-center text-gray-600">
-            Choose a demo doctor (top right) to see their queue.
-          </p>
-        )}
 
         {nudges.map((i) => (
           <div key={i.caseId} className="mb-3 rounded-lg border border-amber-400 bg-amber-50 p-3 text-amber-900">
@@ -157,7 +170,7 @@ export function QueueView() {
 
         {error && <p className="mb-3 rounded border border-red-300 bg-red-50 p-3 text-red-800">{error}</p>}
 
-        {doctorId && items && items.length === 0 && (
+        {items && items.length === 0 && (
           <p className="rounded-lg border bg-white p-6 text-center text-gray-600">No active cases. New cases appear here automatically.</p>
         )}
 
@@ -193,7 +206,7 @@ export function QueueView() {
           ))}
         </ul>
 
-        {doctorId && (
+        {me && (
           <div className="mt-8 flex flex-wrap items-center gap-2 border-t pt-4 text-sm text-gray-600">
             <span className="rounded bg-yellow-100 px-1.5 py-0.5 text-xs font-semibold text-yellow-900">DEMO</span>
             Create a sample case for Shubham (routed by the real assignment rules):

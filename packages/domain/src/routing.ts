@@ -3,27 +3,18 @@
 import { prisma } from '@nuskha/db';
 import { emitRealtime } from '@nuskha/providers';
 import { ROOMS, type SocketEventName, type SocketEvents } from '@nuskha/contracts';
+import { grantAccess } from './access';
+import { auditLog } from './audit';
 
 export const ACTIVE_STATUSES = ['ASSIGNED', 'IN_REVIEW', 'LIVE_CONSULT', 'RX_DRAFTED'] as const;
 export const GP_SPECIALTY = 'General Medicine';
 export const EMERGENCY_SLA_MINUTES = 2;
 
 const slaMinutes = () => Number(process.env.SLA_MINUTES) || 15;
-const accessHours = () => Number(process.env.ACCESS_HOURS) || 24;
 
 /** Typed wrapper around POST /internal/emit. Never throws (a missing worker must not break routing). */
 function emitServer<E extends SocketEventName>(room: string, event: E, payload: SocketEvents[E]) {
   return emitRealtime(room, event, payload);
-}
-
-// TEMPORARY bridge until Garvit's G6 `grantAccess` (packages/domain/src/access.ts) lands on main.
-// Same semantics as the G6 spec: a time-bound grant, expiresAt = now + ACCESS_HOURS (R11).
-// When G6 is merged, replace this body with: `return grantAccess(caseId, doctorId, reason);`
-async function grantAccessOnAssign(caseId: string, doctorId: string, reason: string) {
-  const now = new Date();
-  await prisma.accessGrant.create({
-    data: { caseId, doctorId, reason, grantedAt: now, expiresAt: new Date(now.getTime() + accessHours() * 3_600_000) },
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -112,7 +103,7 @@ export async function assignCase(
       specialtyRequired: pick.specialties.includes(c.specialtyRequired) ? c.specialtyRequired : GP_SPECIALTY,
     },
   });
-  await grantAccessOnAssign(caseId, pick.id, 'assignment'); // R11: time-bound access
+  await grantAccess(caseId, pick.id, 'assignment'); // R11: time-bound access (G6)
   await emitServer(ROOMS.doctor(pick.id), 'case:new', { caseId, urgency: c.urgency });
 
   const etaMinutes = emergency ? EMERGENCY_SLA_MINUTES : Math.min(slaMinutes(), (pick.activeCount + 1) * 4);
@@ -142,15 +133,10 @@ export async function slaSweep(now: Date = new Date()): Promise<SlaSweepResult> 
       try {
         const fromDoctorId = c.assignedDoctorId;
         await prisma.case.update({ where: { id: c.id }, data: { status: 'REASSIGNED' } });
-        await prisma.auditLog.create({
-          data: {
-            actorType: 'system',
-            actorId: 'sla-job',
-            action: 'case.sla_reassign',
-            entity: 'Case',
-            entityId: c.id,
-            meta: { fromDoctorId, slaDueAt: c.slaDueAt.toISOString(), urgency: c.urgency },
-          },
+        await auditLog({ actorType: 'SYSTEM', actorId: 'sla-job' }, 'case.sla_reassign', 'Case', c.id, {
+          fromDoctorId,
+          slaDueAt: c.slaDueAt.toISOString(),
+          urgency: c.urgency,
         });
         nudged.delete(c.id);
         await assignCase(c.id, { excludeDoctorId: fromDoctorId });

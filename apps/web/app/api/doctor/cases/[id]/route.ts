@@ -3,17 +3,17 @@ import { prisma } from '@nuskha/db';
 import { CasePackageSchema, DoctorOnlyConsiderationsSchema } from '@nuskha/contracts';
 import { withKeyHandling } from '@/lib/api';
 import type { CaseView } from '@/components/doctor/types';
+import { activeGrant } from '@nuskha/domain';
+import { audit } from '@/lib/audit';
 import { requireDoctor } from '../../_lib/doctor-auth';
-import { auditDoctor } from '../../_lib/audit';
-import { caseAccessState } from '../../_lib/access';
 
 export const dynamic = 'force-dynamic';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 // GET /api/doctor/cases/[id]: everything the case view needs, incl. citation sources.
-export const GET = withKeyHandling(async (req: Request, ctx: RouteContext<'/api/doctor/cases/[id]'>) => {
-  const auth = requireDoctor(req);
+export const GET = withKeyHandling(async (_req: Request, ctx: RouteContext<'/api/doctor/cases/[id]'>) => {
+  const auth = await requireDoctor();
   if (auth instanceof Response) return auth;
   const { doctorId } = auth;
   const { id } = await ctx.params;
@@ -21,16 +21,18 @@ export const GET = withKeyHandling(async (req: Request, ctx: RouteContext<'/api/
   const exists = await prisma.case.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
 
-  // 1. Time-bound access (R11). Expired → the UI offers "Request access".
-  const access = await caseAccessState(doctorId, id);
-  if (access.state !== 'ACTIVE') {
-    const reason = access.state === 'EXPIRED' ? 'ACCESS_EXPIRED' : 'NO_ACCESS';
-    await auditDoctor(doctorId, 'case.read_denied', 'Case', id, { reason });
+  // 1. Time-bound access (R11, G6). A doctor who held a grant before → ACCESS_EXPIRED (UI offers
+  //    "Request access"); a doctor who never had one → NO_ACCESS.
+  const grant = await activeGrant(doctorId, id);
+  if (!grant) {
+    const hadGrant = await prisma.accessGrant.findFirst({ where: { caseId: id, doctorId }, select: { id: true } });
+    const reason = hadGrant ? 'ACCESS_EXPIRED' : 'NO_ACCESS';
+    await audit(auth.session, 'case.read_denied', 'Case', id, { reason });
     return NextResponse.json({ error: reason, reason }, { status: 403 });
   }
 
   // 2. Audit every read.
-  await auditDoctor(doctorId, 'case.read', 'Case', id);
+  await audit(auth.session, 'case.read', 'Case', id);
 
   // 3. First open by the assigned doctor stops the SLA clock.
   const c0 = await prisma.case.findUniqueOrThrow({ where: { id } });
@@ -82,7 +84,7 @@ export const GET = withKeyHandling(async (req: Request, ctx: RouteContext<'/api/
     createdAt: c.createdAt.toISOString(),
     slaDueAt: iso(c.slaDueAt),
     openedAt: iso(c.openedAt),
-    accessExpiresAt: access.expiresAt.toISOString(),
+    accessExpiresAt: grant.expiresAt.toISOString(),
     patient: {
       id: c.patient.id,
       name: c.patient.name,

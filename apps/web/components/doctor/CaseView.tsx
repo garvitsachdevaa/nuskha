@@ -1,12 +1,13 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Fact } from '@nuskha/contracts';
 import type { CaseView as CaseViewData, Citation, HistoryView, ReportView } from './types';
 import { resolveCitation, formatVitals, summaryLines, type ResolvedSource } from './citations';
 import { SourcePanel } from './SourcePanel';
 import { Countdown, UrgencyBadge, useNow } from './ui';
-import { DoctorPicker, useDemoDoctor } from './demo-identity';
+import { getJson, isUnauthenticated, sendJson } from './api';
 
 const LANG: Record<string, string> = { 'te-IN': 'Telugu', 'hi-IN': 'Hindi', 'en-IN': 'English', 'ta-IN': 'Tamil' };
 const SEVERITY: Record<'CRITICAL' | 'IMPORTANT' | 'INFO', string> = {
@@ -30,26 +31,29 @@ type LoadState =
   | { kind: 'error'; message: string };
 
 export function CaseView({ caseId }: { caseId: string }) {
-  const { doctorId, setDoctorId, doctors, ready, doctorFetch } = useDemoDoctor();
+  const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [source, setSource] = useState<ResolvedSource | null>(null);
   const [requested, setRequested] = useState<string | null>(null);
   const now = useNow(1000);
 
   const fetchCase = useCallback(async (): Promise<LoadState> => {
-    const r = await doctorFetch<CaseViewData>(`/api/doctor/cases/${caseId}`);
+    const r = await getJson<CaseViewData>(`/api/doctor/cases/${caseId}`);
     if (r.ok) return { kind: 'ok', data: r.data };
+    if (isUnauthenticated(r)) {
+      router.replace(`/login?next=/doctor/case/${caseId}`);
+      return { kind: 'loading' };
+    }
     if ('status' in r && r.status === 403) {
       const reason = (r.body as { reason?: string } | undefined)?.reason;
       return { kind: 'denied', reason: reason === 'ACCESS_EXPIRED' ? 'ACCESS_EXPIRED' : 'NO_ACCESS' };
     }
     return { kind: 'error', message: 'error' in r ? r.error : 'Could not load case' };
-  }, [caseId, doctorFetch]);
+  }, [caseId, router]);
 
   const reload = useCallback(() => fetchCase().then(setState), [fetchCase]);
 
   useEffect(() => {
-    if (!doctorId) return;
     let cancelled = false;
     fetchCase().then((s) => {
       if (!cancelled) setState(s);
@@ -57,10 +61,10 @@ export function CaseView({ caseId }: { caseId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [doctorId, fetchCase]);
+  }, [fetchCase]);
 
   const requestAccess = async () => {
-    const r = await doctorFetch<{ alreadyPending: boolean }>(`/api/doctor/cases/${caseId}/request-access`, { method: 'POST' });
+    const r = await sendJson<{ alreadyPending: boolean }>(`/api/doctor/cases/${caseId}/request-access`, 'POST');
     setRequested(
       r.ok
         ? r.data.alreadyPending
@@ -71,7 +75,7 @@ export function CaseView({ caseId }: { caseId: string }) {
   };
 
   const confirmHistory = async (item: HistoryView) => {
-    const r = await doctorFetch(`/api/doctor/cases/${caseId}/history/${item.id}/confirm`, { method: 'POST' });
+    const r = await sendJson(`/api/doctor/cases/${caseId}/history/${item.id}/confirm`, 'POST');
     if (r.ok) void reload();
   };
 
@@ -80,11 +84,9 @@ export function CaseView({ caseId }: { caseId: string }) {
       <Link href="/doctor" className="font-semibold text-blue-700 hover:underline">
         ← Queue
       </Link>
-      {ready && <DoctorPicker doctors={doctors} value={doctorId} onChange={setDoctorId} />}
     </div>
   );
 
-  if (!doctorId) return <Shell header={header}>Choose a demo doctor (top right) to open this case.</Shell>;
   if (state.kind === 'loading') return <Shell header={header}>Loading case…</Shell>;
   if (state.kind === 'error') return <Shell header={header}>Could not load the case: {state.message}</Shell>;
   if (state.kind === 'denied') {

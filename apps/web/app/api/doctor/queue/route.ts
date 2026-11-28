@@ -3,7 +3,7 @@ import { prisma } from '@nuskha/db';
 import { ACTIVE_STATUSES } from '@nuskha/domain';
 import { withKeyHandling } from '@/lib/api';
 import { requireDoctor } from '../_lib/doctor-auth';
-import { auditDoctor } from '../_lib/audit';
+import { audit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,8 +11,8 @@ const URGENCY_ORDER = { EMERGENCY: 0, PRIORITY: 1, ROUTINE: 2 } as const;
 
 // GET /api/doctor/queue: the doctor's active cases, EMERGENCY first, then by SLA due time.
 // Patient data is minimal here: first name + age only.
-export const GET = withKeyHandling(async (req: Request) => {
-  const auth = requireDoctor(req);
+export const GET = withKeyHandling(async () => {
+  const auth = await requireDoctor();
   if (auth instanceof Response) return auth;
   const { doctorId } = auth;
 
@@ -51,7 +51,7 @@ export const GET = withKeyHandling(async (req: Request) => {
     );
 
   // R11: case data reads are audit-logged.
-  await auditDoctor(doctorId, 'doctor.queue.read', 'Case', undefined, { caseIds: items.map((i) => i.caseId) });
+  await audit(auth.session, 'doctor.queue.read', 'Case', undefined, { caseIds: items.map((i) => i.caseId) });
 
   return NextResponse.json({ items });
 });
