@@ -1,3 +1,4 @@
+// @nuskha/agents. Booth agents (Dev) and doctor/calls agents (Abhinav).
 export { planNextQuestion } from './question-planner';
 export type { PlanInput } from './question-planner';
 export { runIntake } from './intake';
@@ -5,3 +6,26 @@ export { runConsiderations, runConsiderationsWithRationale, ConsiderationsOut } 
 export { parseAnswer, AnswerOut } from './answer-parser';
 export type { AnswerParseInput } from './answer-parser';
 export { runRedflagAgent, RedflagOut } from './redflag';
+export {
+  crossQuestion,
+  buildCaseSources,
+  enforceCitations,
+  renderSources,
+  CrossQuestionOutputSchema,
+  NOT_AVAILABLE,
+  type CaseSource,
+  type CrossQuestionResult,
+} from './cross-question';
+export { structureDictation } from './rx-structurer';
+export {
+  explainPrescription,
+  validateExplainer,
+  templateExplanation,
+  templateItemInstruction,
+  ExplainerOutputSchema,
+  type ExplainerInput,
+  type ExplainerItem,
+  type ExplainerOutput,
+} from './patient-explainer';
+export { checkTeachback, TeachbackSchema, type TeachbackResult } from './teachback';
+export { classifyFollowup, FollowupSchema, type FollowupClass } from './followup';

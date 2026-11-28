@@ -1,0 +1,98 @@
+// Speech/translation helpers for the doctor APIs. All provider calls go through @nuskha/providers,
+// so a missing key surfaces as KeyNotSetError (callers decide: 503 via withKeyHandling, or degrade).
+import { createHash } from 'node:crypto';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { LANGS, type LangCode } from '@nuskha/contracts';
+import { KeyNotSetError, providers } from '@nuskha/providers';
+import { STORAGE_ROOT } from '@/lib/storage';
+
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+
+export const isLang = (v: unknown): v is LangCode => typeof v === 'string' && (LANGS as readonly string[]).includes(v);
+
+export type KeyNotice = { key: string; feature: string };
+export const noticeOf = (e: KeyNotSetError): KeyNotice => ({ key: e.keyName, feature: e.feature });
+
+/**
+ * Reads `{ question, language }` as JSON, or multipart form with `audio` (+ `language`).
+ * Spoken questions are transcribed first (throws KeyNotSetError if no speech key).
+ */
+export async function readQuestion(
+  req: Request,
+): Promise<{ ok: true; text: string; language: LangCode; spoken: boolean } | { ok: false; error: string }> {
+  const type = req.headers.get('content-type') ?? '';
+  if (type.includes('multipart/form-data')) {
+    const form = await req.formData().catch(() => null);
+    if (!form) return { ok: false, error: 'INVALID_FORM' };
+    const language = form.get('language');
+    if (!isLang(language)) return { ok: false, error: 'INVALID_LANGUAGE' };
+    const audio = form.get('audio');
+    if (audio instanceof Blob && audio.size > 0) {
+      if (audio.size > MAX_AUDIO_BYTES) return { ok: false, error: 'AUDIO_TOO_LARGE' };
+      const buf = Buffer.from(await audio.arrayBuffer());
+      const r = await providers.stt().stt(buf, { language, mimeType: audio.type || 'audio/webm' });
+      const text = r.text.trim();
+      return text ? { ok: true, text, language, spoken: true } : { ok: false, error: 'EMPTY_TRANSCRIPT' };
+    }
+    const text = String(form.get('question') ?? '').trim();
+    return text ? { ok: true, text, language, spoken: false } : { ok: false, error: 'EMPTY_QUESTION' };
+  }
+
+  const body = (await req.json().catch(() => null)) as { question?: unknown; language?: unknown } | null;
+  const language = body?.language ?? 'en-IN';
+  if (!isLang(language)) return { ok: false, error: 'INVALID_LANGUAGE' };
+  const text = typeof body?.question === 'string' ? body.question.trim() : '';
+  if (!text) return { ok: false, error: 'EMPTY_QUESTION' };
+  if (text.length > 1000) return { ok: false, error: 'QUESTION_TOO_LONG' };
+  return { ok: true, text, language, spoken: false };
+}
+
+/** Translate between languages; same language → unchanged. Throws KeyNotSetError if no key. */
+export async function translateText(text: string, from: LangCode, to: LangCode): Promise<string> {
+  if (from === to) return text;
+  return providers.translate().translate(text, { from, to });
+}
+
+const EXT: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/webm': 'webm' };
+
+/**
+ * Text-to-speech with a file cache: the same text + language + voice is synthesised once and
+ * served from storage/tts/<hash>.<ext> (public to the phone simulator via /api/files/tts/...).
+ * Throws KeyNotSetError if no TTS key.
+ */
+export async function cachedTts(text: string, language: LangCode): Promise<string> {
+  const ttsMode = process.env.TTS_PROVIDER || 'auto';
+  const hash = createHash('sha256').update(`${ttsMode}|${language}|${text}`).digest('hex').slice(0, 32);
+  for (const ext of new Set(Object.values(EXT))) {
+    const rel = `tts/${hash}.${ext}`;
+    try {
+      await stat(path.join(STORAGE_ROOT, rel));
+      return `/api/files/${rel}`;
+    } catch {
+      // not cached in this format
+    }
+  }
+  const { audio, mimeType } = await providers.tts().tts(text, { language });
+  const rel = `tts/${hash}.${EXT[mimeType] ?? 'wav'}`;
+  await mkdir(path.join(STORAGE_ROOT, 'tts'), { recursive: true });
+  await writeFile(path.join(STORAGE_ROOT, rel), audio);
+  return `/api/files/${rel}`;
+}
+
+/** Runs `fn`; a KeyNotSetError becomes `{ notice }` instead of throwing. Other errors propagate. */
+export async function orNotice<T>(fn: () => Promise<T>): Promise<{ value: T; notice?: undefined } | { value?: undefined; notice: KeyNotice }> {
+  try {
+    return { value: await fn() };
+  } catch (e) {
+    if (e instanceof KeyNotSetError) return { notice: noticeOf(e) };
+    throw e;
+  }
+}
+
+/** For call scripts (A6): cached TTS URL, or '' when TTS is unavailable (captions-only call). */
+export async function speakOrSilent(text: string, language: string): Promise<string> {
+  if (!isLang(language)) return '';
+  const r = await orNotice(() => cachedTts(text, language));
+  return r.value ?? '';
+}

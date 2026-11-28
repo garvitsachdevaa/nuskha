@@ -45,6 +45,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!dbUp || !ids.session) return;
+  // assignCase (A1) grants the doctor time-bound access (R11); remove grants before the case.
+  await prisma.accessGrant.deleteMany({ where: { case: { sessionId: ids.session } } });
   await prisma.case.deleteMany({ where: { sessionId: ids.session } });
   await prisma.utterance.deleteMany({ where: { sessionId: ids.session } });
   await prisma.consent.deleteMany({ where: { sessionId: ids.session } });
