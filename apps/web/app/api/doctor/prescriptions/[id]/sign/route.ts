@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma, type Prisma } from '@nuskha/db';
 import { checkItem, type ConsultMode } from '@nuskha/domain';
+import { ROOMS } from '@nuskha/contracts';
+import { emit } from '@/lib/realtime';
 import type { SignBlocker } from '@/components/doctor/types';
 import { withKeyHandling } from '@/lib/api';
 import { audit } from '@/lib/audit';
@@ -52,6 +54,8 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
     segments: preview.callSegments,
     audioUrl: preview.audioUrl,
     previewHash: preview.hash,
+    // The signature as it was when signed (a later re-drawn signature must not change this record).
+    signatureUrl: rx.doctor.signatureUrl,
   };
 
   const ok = await prisma.$transaction(async (tx) => {
@@ -81,7 +85,9 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
     consultMode: rx.case.consultMode,
     previewHash: preview.hash,
   });
-  // Next steps hook in here: A5 emits rx:ready to the booth (print), A6 places the explanation call.
+  // A5: the booth's waiting screen opens the print page (auto-prints). Only after signing (R4).
+  await emit(ROOMS.booth(rx.case.sessionId), 'rx:ready', { prescriptionId: rx.id, printUrl: `/rx/${rx.id}/print?autoprint=1` });
+  // A6 places the explanation call here.
 
   const fresh = await prisma.prescription.findUniqueOrThrow({ where: { id: rx.id }, include: rxInclude });
   return NextResponse.json({ prescription: toRxView(fresh) });

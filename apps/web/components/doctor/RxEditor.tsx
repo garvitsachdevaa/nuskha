@@ -451,7 +451,10 @@ export function RxEditor({
               {signed && (
                 <p className="rounded border border-green-300 bg-green-50 p-3 text-green-900">
                   ✓ Signed {rx.signedAt ? new Date(rx.signedAt).toLocaleString() : ''} by {rx.doctor.name} ({rx.doctor.qualification}, Reg. {rx.doctor.registrationNumber}).
-                  Printing and the explanation call arrive in A5/A6.
+                  The booth has been told to print it.{' '}
+                  <a href={`/rx/${rx.id}/print`} target="_blank" rel="noreferrer" className="font-semibold underline">
+                    Open printable prescription
+                  </a>
                 </p>
               )}
             </>
