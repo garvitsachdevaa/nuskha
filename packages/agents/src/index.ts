@@ -20,3 +20,4 @@ export {
   type ExplainerItem,
   type ExplainerOutput,
 } from './patient-explainer';
+export { checkTeachback, TeachbackSchema, type TeachbackResult } from './teachback';

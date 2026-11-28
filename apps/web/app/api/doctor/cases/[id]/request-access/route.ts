@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@nuskha/db';
 import { withKeyHandling } from '@/lib/api';
-import { requestAccess } from '@nuskha/domain';
+import { requestAccess, startAccessRequestCall } from '@nuskha/domain';
+import { speakOrSilent } from '../../../_lib/speech';
 import { requireDoctor } from '../../../_lib/doctor-auth';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,7 @@ export const POST = withKeyHandling(
     // G6 re-uses an open request for the same case + doctor and audit-logs new ones.
     const startedAt = Date.now();
     const call = await requestAccess(id, auth.doctorId);
+    await startAccessRequestCall(call.id, speakOrSilent); // A6: rings the patient (no-op if already voiced)
     return NextResponse.json({ requested: true, callId: call.id, alreadyPending: call.createdAt.getTime() < startedAt });
   },
 );

@@ -89,3 +89,10 @@ export async function orNotice<T>(fn: () => Promise<T>): Promise<{ value: T; not
     throw e;
   }
 }
+
+/** For call scripts (A6): cached TTS URL, or '' when TTS is unavailable (captions-only call). */
+export async function speakOrSilent(text: string, language: string): Promise<string> {
+  if (!isLang(language)) return '';
+  const r = await orNotice(() => cachedTts(text, language));
+  return r.value ?? '';
+}

@@ -1,13 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { prisma, type Prisma } from '@nuskha/db';
-import { checkItem, type ConsultMode } from '@nuskha/domain';
+import { checkItem, startRxExplainCall, type ConsultMode } from '@nuskha/domain';
+import { templateExplanation } from '@nuskha/agents';
 import { ROOMS } from '@nuskha/contracts';
 import { emit } from '@/lib/realtime';
 import type { SignBlocker } from '@/components/doctor/types';
 import { withKeyHandling } from '@/lib/api';
 import { audit } from '@/lib/audit';
 import { requireDoctor } from '../../../_lib/doctor-auth';
-import { authorizeRx, currentHash, readMeta, rxInclude, toRxView } from '../../../_lib/rx';
+import { authorizeRx, currentHash, explainerInput, readMeta, rxInclude, toRxView } from '../../../_lib/rx';
+import { speakOrSilent } from '../../../_lib/speech';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,7 +89,16 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
   });
   // A5: the booth's waiting screen opens the print page (auto-prints). Only after signing (R4).
   await emit(ROOMS.booth(rx.case.sessionId), 'rx:ready', { prescriptionId: rx.id, printUrl: `/rx/${rx.id}/print?autoprint=1` });
-  // A6 places the explanation call here.
+  // A6: explanation call (needs a phone + CALLS consent). Runs after the response so signing stays fast.
+  const segmentsEn = Object.fromEntries(templateExplanation(explainerInput(rx)).callSegments.map((s) => [s.id, s.text]));
+  after(async () => {
+    try {
+      const r = await startRxExplainCall(rx.id, speakOrSilent, segmentsEn);
+      await audit(auth.session, 'prescription.explain_call', 'Prescription', rx.id, r);
+    } catch (e) {
+      console.error(`[rx] explanation call failed for ${rx.id}`, e);
+    }
+  });
 
   const fresh = await prisma.prescription.findUniqueOrThrow({ where: { id: rx.id }, include: rxInclude });
   return NextResponse.json({ prescription: toRxView(fresh) });

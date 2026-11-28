@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@nuskha/db';
-import { canAccessCase } from '@nuskha/domain';
+import { canAccessCase, startDoctorQuestionCall } from '@nuskha/domain';
 import { ROOMS, type LangCode } from '@nuskha/contracts';
 import { withKeyHandling } from '@/lib/api';
 import { audit } from '@/lib/audit';
 import { emit } from '@/lib/realtime';
 import { requireDoctor } from '../../../_lib/doctor-auth';
-import { cachedTts, isLang, orNotice, readQuestion, translateText, type KeyNotice } from '../../../_lib/speech';
+import { cachedTts, isLang, orNotice, readQuestion, speakOrSilent, translateText, type KeyNotice } from '../../../_lib/speech';
 import { patientAtBooth, toQaItem } from '../../../_lib/qa';
 
 export const dynamic = 'force-dynamic';
@@ -54,20 +54,29 @@ export const POST = withKeyHandling(async (req: Request, ctx: RouteContext<'/api
     data: { caseId: id, question: q.text, questionLang: q.language, questionEn: en.value ?? null },
   });
 
-  // 3. Deliver live if the patient is still at the booth; otherwise a phone call (A6).
+  // 3. Deliver live if the patient is still at the booth; otherwise a DOCTOR_QUESTION phone call (A6).
   const booth = await patientAtBooth(id);
+  let delivery: 'BOOTH' | 'PHONE_CALL' | 'NO_PHONE' | 'NO_CONSENT' = 'BOOTH';
   if (booth.present) await emit(ROOMS.booth(booth.sessionId), 'doctor:question', { qaId: qa.id, text, audioUrl });
+  else {
+    const call = await startDoctorQuestionCall(
+      qa.id,
+      { text, language: toPatient.notice ? q.language : patientLang, textEn: en.value ?? undefined },
+      speakOrSilent,
+    );
+    delivery = 'callId' in call ? 'PHONE_CALL' : call.skipped === 'NO_CONSENT' ? 'NO_CONSENT' : 'NO_PHONE';
+  }
 
   await audit(auth.session, 'case.ask_patient', 'CaseQA', qa.id, {
     caseId: id,
-    delivery: booth.present ? 'BOOTH' : 'PATIENT_LEFT',
+    delivery,
     textOnly: !audioUrl,
     spoken: q.spoken,
   });
 
   return NextResponse.json({
     item: toQaItem(qa, booth.present),
-    delivery: booth.present ? 'BOOTH' : 'PATIENT_LEFT',
+    delivery,
     patientText: text,
     audioUrl: audioUrl || null,
     notices,

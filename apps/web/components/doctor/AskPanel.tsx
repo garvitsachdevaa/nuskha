@@ -213,7 +213,7 @@ export function AskPanel({
             ) : q.status === 'sent' ? (
               <p className="text-xs text-gray-500">⏳ Sent to the booth, waiting for the answer…</p>
             ) : (
-              <p className="text-xs text-amber-700">Patient has left; phone follow-up coming in A6.</p>
+              <p className="text-xs text-amber-700">📞 Patient has left the booth: the question goes to them by phone call.</p>
             )}
           </div>
         ))}
