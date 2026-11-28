@@ -57,7 +57,7 @@ export const POST = withKeyHandling(
         chiefComplaintOriginal: bundle.pkg.oneLine.slice(0, 500),
         symptomJson: ((g.ctx.symptomJson ?? { symptoms: [], associated: [], negatives: [] }) as unknown) as object,
         package: bundle.pkg as unknown as object,
-        considerations: bundle.considerations as unknown as object, // Doctor-only (R3)
+        considerations: bundle.considerations as unknown as object, // R3-safe: stored doctor-only; never returned to the booth response.
         specialtyRequired: bundle.specialty,
         urgency: bundle.urgency,
         isFirstConsult,
