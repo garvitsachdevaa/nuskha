@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LANGS, LANG_NAMES, ROOMS, type LangCode } from '@nuskha/contracts';
 import { KeyNotSet } from '@/components/KeyNotSet';
+import { Notice } from './Notice';
 import { useRealtime } from '@/components/useRealtime';
 import { fetchJson, type FetchJsonResult } from '@/lib/fetchJson';
 import type { Citation, KeyNotice, QaItem } from './types';
@@ -223,7 +224,7 @@ export function AskPanel({
         {tab === 'ai' && aiKeyMissing && <KeyNotSet keyName={aiKeyMissing.key} feature="Ask AI" />}
         {speechKeyMissing && <KeyNotSet keyName={speechKeyMissing.key} feature="Spoken questions (type instead)" />}
         {tab === 'patient' &&
-          notices.map((n) => <KeyNotSet key={`${n.key}-${n.feature}`} keyName={n.key} feature={`${n.feature}: sent as text only`} />)}
+          notices.map((n) => <Notice key={`${n.key}-${n.feature}`} notice={n} suffix=": sent as text only" />)}
         {rec.error && <p className="text-xs text-red-700">{rec.error}</p>}
         {error && <p className="text-xs text-red-700">{error}</p>}
         <div className="flex items-center gap-2 text-xs text-gray-600">

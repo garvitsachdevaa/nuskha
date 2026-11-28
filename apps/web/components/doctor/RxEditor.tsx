@@ -6,6 +6,7 @@ import type { KeyNotice, MedicineOption, RxCheck, RxItemView, RxView, SignBlocke
 import { getJson, sendJson } from './api';
 import { DictateButton } from './DictateButton';
 import { SignaturePad } from './SignaturePad';
+import { Notice } from './Notice';
 
 type Row = {
   key: string;
@@ -115,10 +116,13 @@ export function RxEditor({
   caseId,
   onClose,
   onCaseChanged,
+  onStartVideo,
 }: {
   caseId: string;
   onClose: () => void;
   onCaseChanged: () => void;
+  /** A8: opens the video consult (sets consult mode VIDEO). */
+  onStartVideo?: () => Promise<boolean>;
 }) {
   const [rx, setRx] = useState<RxView | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -243,9 +247,11 @@ export function RxEditor({
 
   const startVideo = async () => {
     setBusy('Switching to video consult…');
-    const r = await sendJson(`/api/doctor/cases/${caseId}/consult-mode`, 'POST', { mode: 'VIDEO' });
+    const ok = onStartVideo
+      ? await onStartVideo()
+      : (await sendJson(`/api/doctor/cases/${caseId}/consult-mode`, 'POST', { mode: 'VIDEO' })).ok;
     setBusy(null);
-    if (!r.ok) return setError('Could not switch to video.');
+    if (!ok) return setError('Could not switch to video.');
     setVideoStub(true);
     onCaseChanged();
     const fresh = await getJson<{ prescription: RxView | null }>(`/api/doctor/cases/${caseId}/prescription`);
@@ -292,7 +298,7 @@ export function RxEditor({
           ))}
           {videoStub && (
             <p className="rounded border border-blue-300 bg-blue-50 p-2 text-sm text-blue-900">
-              🎥 Consult mode is now <b>video</b>. The live video panel arrives in A8; prescribing checks were re-run for video.
+              🎥 Consult mode is now <b>video</b> (video window bottom-right); prescribing checks were re-run for video.
             </p>
           )}
 
@@ -674,7 +680,7 @@ function PreviewPanel({ rx }: { rx: RxView }) {
       {rx.previewStale && <p className="mb-2 text-sm font-semibold text-amber-700">The draft changed since this preview. Preview again before signing.</p>}
       {p.notices.map((n) => (
         <div key={`${n.key}-${n.feature}`} className="mb-2">
-          <KeyNotSet keyName={n.key} feature={n.feature} />
+          <Notice notice={n} />
         </div>
       ))}
       {!p.translationAvailable && <p className="mb-2 text-sm text-amber-800">English only: print and calls will use English, and the 🌅☀️🌙 icons carry the dosing.</p>}

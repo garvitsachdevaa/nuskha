@@ -2,13 +2,11 @@
 import { NextResponse } from 'next/server';
 import { prisma, type Prisma } from '@nuskha/db';
 import {
-  allMedicineNames,
   canAccessCase,
   checkItem,
   draftHash,
   matchMedicine,
-  mentionedIn,
-  normaliseName,
+  unexpectedMedicineFinder as findUnexpected,
   MEDICINE_CATALOG,
   PRESCRIBING_RULES,
   type ConsultMode,
@@ -180,15 +178,5 @@ export function explainerInput(rx: RxRecord): ExplainerInput {
  * (its generics, brands and doctor-listed alternatives, plus every catalog alias of those medicines).
  */
 export function unexpectedMedicineFinder(rx: RxRecord): (text: string) => string | null {
-  const allowed = new Set<string>();
-  for (const i of rx.items) {
-    for (const n of [i.medicineGeneric, i.medicineBrand, ...i.allowedAlternatives]) {
-      if (!n) continue;
-      allowed.add(normaliseName(n));
-      const m = matchMedicine(n);
-      if (m) [m.medicine.generic, ...m.medicine.brands].forEach((x) => allowed.add(normaliseName(x)));
-    }
-  }
-  const others = allMedicineNames().filter((n) => !allowed.has(normaliseName(n)));
-  return (text: string) => others.find((n) => mentionedIn(text, n)) ?? null;
+  return findUnexpected(rx.items);
 }

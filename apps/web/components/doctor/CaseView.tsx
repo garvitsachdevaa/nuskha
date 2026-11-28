@@ -8,6 +8,7 @@ import { resolveCitation, formatVitals, summaryLines, type ResolvedSource } from
 import { SourcePanel } from './SourcePanel';
 import { AskPanel, type AskTab } from './AskPanel';
 import { RxEditor } from './RxEditor';
+import { VideoPanel, type VideoRoomInfo } from './VideoPanel';
 import { Countdown, UrgencyBadge, useNow } from './ui';
 import { getJson, isUnauthenticated, sendJson } from './api';
 
@@ -40,6 +41,7 @@ export function CaseView({ caseId }: { caseId: string }) {
   const [ask, setAsk] = useState<{ open: boolean; tab: AskTab }>({ open: false, tab: 'ai' });
   const [newAnswer, setNewAnswer] = useState(false);
   const [rxOpen, setRxOpen] = useState(false);
+  const [videoRoom, setVideoRoom] = useState<VideoRoomInfo | null>(null);
   const now = useNow(1000);
 
   const fetchCase = useCallback(async (): Promise<LoadState> => {
@@ -77,6 +79,15 @@ export function CaseView({ caseId }: { caseId: string }) {
           : 'Request sent. The patient will get a call to allow access again.'
         : 'Could not send the request.',
     );
+  };
+
+  /** A8: start (or reopen) the video consult; consult mode becomes VIDEO (R10 unlocks LIST_A). */
+  const startVideo = async (): Promise<boolean> => {
+    const r = await sendJson<VideoRoomInfo>(`/api/doctor/cases/${caseId}/video`, 'POST');
+    if (!r.ok) return false;
+    setVideoRoom(r.data);
+    void reload();
+    return true;
   };
 
   const confirmHistory = async (item: HistoryView) => {
@@ -270,7 +281,9 @@ export function CaseView({ caseId }: { caseId: string }) {
           Ask patient
           {newAnswer && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-green-500" aria-label="New answer" />}
         </button>
-        <ActionButton label="Start video" soon="A8" />
+        <button onClick={() => void startVideo()} className="rounded border px-3 py-2 text-sm hover:bg-gray-100">
+          {videoRoom ? 'Video on' : 'Start video'}
+        </button>
         <button onClick={() => setRxOpen(true)} className="rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800">
           {c.status === 'SIGNED' ? 'View prescription' : c.status === 'RX_DRAFTED' ? 'Open prescription draft' : 'Dictate prescription'}
         </button>
@@ -292,7 +305,8 @@ export function CaseView({ caseId }: { caseId: string }) {
         onPatientAnswer={() => setNewAnswer(true)}
       />
 
-      {rxOpen && <RxEditor caseId={c.id} onClose={() => setRxOpen(false)} onCaseChanged={() => void reload()} />}
+      {rxOpen && <RxEditor caseId={c.id} onClose={() => setRxOpen(false)} onCaseChanged={() => void reload()} onStartVideo={startVideo} />}
+      {videoRoom && <VideoPanel room={videoRoom} onClose={() => setVideoRoom(null)} />}
 
       {source && <SourcePanel source={source} onClose={() => setSource(null)} />}
     </div>

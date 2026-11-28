@@ -3,9 +3,10 @@
 // Times are India Standard Time (UTC+05:30) regardless of the server's timezone.
 import { prisma, type Prisma } from '@nuskha/db';
 import { providers, KeyNotSetError } from '@nuskha/providers';
+import { evaluateRedFlags } from '@nuskha/clinical';
 import { auditLog, SYSTEM } from './audit';
 import { matchMedicine } from './prescribing';
-import { phrasesFor, placeCall, type CallScriptDoc, type Speak, type Step, type Seg } from './calls';
+import { callPhrases, fill, phrasesFor, placeCall, translateTemplates, type CallScriptDoc, type Speak, type Step, type Seg } from './calls';
 
 const IST_OFFSET_MIN = 330;
 export const SLOTS = [
@@ -124,24 +125,52 @@ type FPhrases = {
   danger: string;
   callback: string;
 };
+// English follow-up phrases as templates ({name}, {meds}, {timing}, {booth}): source for languages without a
+// reviewed table (machine-translated at runtime) and for English itself.
+export const EN_FOLLOWUP_TEMPLATES = {
+  shortDisclose: "This is Nuskha's automated assistant.",
+  reminder: "{name} ji, it's time for your medicines: {meds}. {timing}",
+  timing_BEFORE_FOOD: 'Take them before food.',
+  timing_AFTER_FOOD: 'Take them after food.',
+  timing_ANY: '',
+  timingInline_BEFORE_FOOD: 'before food',
+  timingInline_AFTER_FOOD: 'after food',
+  timingInline_ANY: '',
+  takenPrompt: "Say 'taken' or press 1 after you take them. Press 2 if you cannot take them now.",
+  takenThanks: 'Thank you. Keep it up.',
+  notTaken: 'Okay. Please take them as soon as you can.',
+  howFeeling: 'How are you feeling compared to before: better, the same, or worse? Press 1 for better, 2 for the same, 3 for worse.',
+  missedNote: 'We noticed some medicine doses were missed. Please try to take every dose.',
+  better: 'Good. Please complete all your medicines.',
+  revisit: 'Please visit the health centre or see the doctor again. Press 1 to book a visit.',
+  booked: 'Your visit is booked for tomorrow at 10 AM at {booth}.',
+  revisitSoon: 'Please visit the health centre soon. If you feel worse, call 108.',
+  danger: 'This needs urgent care. Please call 108 now or go to the nearest hospital.',
+  callback: 'Thank you. A health worker will call you back.',
+};
+
+function fpFromTemplates(t: typeof EN_FOLLOWUP_TEMPLATES): FPhrases {
+  return {
+    shortDisclose: t.shortDisclose,
+    reminder: (name, meds, timing) => fill(t.reminder, { name, meds, timing }).trim(),
+    timing: { BEFORE_FOOD: t.timing_BEFORE_FOOD, AFTER_FOOD: t.timing_AFTER_FOOD, ANY: t.timing_ANY },
+    timingInline: { BEFORE_FOOD: t.timingInline_BEFORE_FOOD, AFTER_FOOD: t.timingInline_AFTER_FOOD, ANY: t.timingInline_ANY },
+    takenPrompt: t.takenPrompt,
+    takenThanks: t.takenThanks,
+    notTaken: t.notTaken,
+    howFeeling: t.howFeeling,
+    missedNote: t.missedNote,
+    better: t.better,
+    revisit: t.revisit,
+    booked: (booth) => fill(t.booked, { booth }),
+    revisitSoon: t.revisitSoon,
+    danger: t.danger,
+    callback: t.callback,
+  };
+}
+
 const F: Record<string, FPhrases> = {
-  'en-IN': {
-    shortDisclose: "This is Nuskha's automated assistant.",
-    reminder: (n, m, t) => `${n} ji, it's time for your medicines: ${m}. ${t}`.trim(),
-    timing: { BEFORE_FOOD: 'Take them before food.', AFTER_FOOD: 'Take them after food.', ANY: '' },
-    timingInline: { BEFORE_FOOD: 'before food', AFTER_FOOD: 'after food', ANY: '' },
-    takenPrompt: "Say 'taken' or press 1 after you take them. Press 2 if you cannot take them now.",
-    takenThanks: 'Thank you. Keep it up.',
-    notTaken: 'Okay. Please take them as soon as you can.',
-    howFeeling: 'How are you feeling compared to before: better, the same, or worse? Press 1 for better, 2 for the same, 3 for worse.',
-    missedNote: 'We noticed some medicine doses were missed. Please try to take every dose.',
-    better: 'Good. Please complete all your medicines.',
-    revisit: 'Please visit the health centre or see the doctor again. Press 1 to book a visit.',
-    booked: (b) => `Your visit is booked for tomorrow at 10 AM at ${b}.`,
-    revisitSoon: 'Please visit the health centre soon. If you feel worse, call 108.',
-    danger: 'This needs urgent care. Please call 108 now or go to the nearest hospital.',
-    callback: 'Thank you. A health worker will call you back.',
-  },
+  'en-IN': fpFromTemplates(EN_FOLLOWUP_TEMPLATES),
   'hi-IN': {
     shortDisclose: 'यह नुस्खा का स्वचालित सहायक है।',
     reminder: (n, m, t) => `${n} जी, दवा का समय हो गया है: ${m}। ${t}`.trim(),
@@ -195,13 +224,18 @@ const F: Record<string, FPhrases> = {
   },
 };
 export const FOLLOWUP_PHRASES = F;
-const fp = (lang: string) => F[lang] ?? F['en-IN']!;
 const EN = F['en-IN']!;
 
+/** Follow-up phrases for any language: reviewed table, else machine-translated English templates, else English. */
+export async function followupPhrases(lang: string): Promise<FPhrases> {
+  const reviewed = F[lang];
+  if (reviewed) return reviewed;
+  return fpFromTemplates((await translateTemplates(EN_FOLLOWUP_TEMPLATES, lang, 'followup')).templates);
+}
+
 // ---------------------------------------------------------------------------
-// Danger check (R2/R7). Conservative keyword screen on the patient's words.
-// TODO: when Dev's packages/clinical (origin/dev/booth) is on main, also run evaluateRedFlags(textEn)
-// and treat any flag as DANGER (union, never fewer flags).
+// Danger check (R2/R7): my multilingual keyword screen UNION Dev's red-flag engine (packages/clinical).
+// Any hit from either → DANGER; the union never reports fewer flags than either alone.
 // ---------------------------------------------------------------------------
 const DANGER_WORDS = [
   'chest pain', 'pain in chest', 'breathless', "can't breathe", 'cannot breathe', 'difficulty breathing', 'short of breath',
@@ -226,6 +260,12 @@ export function dangerSigns(texts: string[]): string[] {
   return [...new Set(hits)];
 }
 
+/** All danger signals in a check-in answer: my keyword hits + Dev's red-flag rule labels (English text). */
+export function checkinDangers(transcript: string, transcriptEn: string): string[] {
+  const rules = transcriptEn ? evaluateRedFlags(transcriptEn).map((f) => `${f.ruleId}: ${f.label}`) : [];
+  return [...new Set([...dangerSigns([transcript, transcriptEn]), ...rules])];
+}
+
 // ---------------------------------------------------------------------------
 // Script builders
 // ---------------------------------------------------------------------------
@@ -248,8 +288,8 @@ export async function buildReminderSteps(
   speak: Speak,
 ): Promise<Step[]> {
   const L = input.language;
-  const P = fp(L);
-  const C = phrasesFor(L);
+  const P = await followupPhrases(L);
+  const C = await callPhrases(L);
   const timings = new Set(input.medicines.map((m) => asTiming(m.timing)));
   const same = timings.size === 1 ? [...timings][0]! : null;
   const meds = (ph: FPhrases) =>
@@ -280,8 +320,8 @@ export async function buildCheckinSteps(
   speak: Speak,
 ): Promise<Step[]> {
   const L = input.language;
-  const P = fp(L);
-  const C = phrasesFor(L);
+  const P = await followupPhrases(L);
+  const C = await callPhrases(L);
   const CE = phrasesFor('en-IN');
   const s = (text: string, textEn?: string) => mk(speak, L, text, textEn);
   const askOn = { BETTER: 'better', SAME: 'revisit', WORSE: 'revisit', DANGER: 'danger' } as const;

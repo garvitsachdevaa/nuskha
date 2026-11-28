@@ -1,6 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { prisma, type Prisma } from '@nuskha/db';
-import { checkItem, startRxExplainCall, type ConsultMode } from '@nuskha/domain';
+import { checkItem, startRxExplainCall, translateTemplates, type ConsultMode } from '@nuskha/domain';
 import { templateExplanation } from '@nuskha/agents';
 import { ROOMS } from '@nuskha/contracts';
 import { emit } from '@/lib/realtime';
@@ -8,8 +8,10 @@ import type { SignBlocker } from '@/components/doctor/types';
 import { withKeyHandling } from '@/lib/api';
 import { audit } from '@/lib/audit';
 import { requireDoctor } from '../../../_lib/doctor-auth';
-import { authorizeRx, currentHash, explainerInput, readMeta, rxInclude, toRxView } from '../../../_lib/rx';
+import { authorizeRx, currentHash, explainerInput, patientLang, readMeta, rxInclude, toRxView } from '../../../_lib/rx';
 import { speakOrSilent } from '../../../_lib/speech';
+import { doctorVoice } from '../../../_lib/voice-clone';
+import { EN_LABEL_TEMPLATES, labelsFor } from '../../../../../rx/_lib/labels';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +49,10 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
   }
 
   const instructionsById = new Map(preview.items.map((i) => [i.id, i.instructionsPatient]));
+  // Print labels for languages without reviewed labels (any of the 22): translated once now, saved with the
+  // prescription so the print page needs no keys. English labels if translation is unavailable.
+  const lang = patientLang(rx);
+  const labels = !labelsFor(lang) && lang !== 'en-IN' ? await translateTemplates(EN_LABEL_TEMPLATES, lang, 'rx-labels') : null;
   const signedAt = new Date();
   const finalScript = {
     kind: 'RX_EXPLAIN_SOURCE',
@@ -58,6 +64,7 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
     previewHash: preview.hash,
     // The signature as it was when signed (a later re-drawn signature must not change this record).
     signatureUrl: rx.doctor.signatureUrl,
+    labels: labels?.translated ? labels.templates : null,
   };
 
   const ok = await prisma.$transaction(async (tx) => {
@@ -93,8 +100,11 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
   const segmentsEn = Object.fromEntries(templateExplanation(explainerInput(rx)).callSegments.map((s) => [s.id, s.text]));
   after(async () => {
     try {
-      const r = await startRxExplainCall(rx.id, speakOrSilent, segmentsEn);
-      await audit(auth.session, 'prescription.explain_call', 'Prescription', rx.id, r);
+      // R14: the doctor's cloned voice only with recorded consent + flag + key; otherwise the standard voice.
+      const d = await prisma.doctor.findUnique({ where: { id: rx.doctorId }, select: { voiceCloneConsent: true, voiceId: true } });
+      const voice = d ? doctorVoice(d) : undefined;
+      const r = await startRxExplainCall(rx.id, (t, l) => speakOrSilent(t, l, voice), segmentsEn);
+      await audit(auth.session, 'prescription.explain_call', 'Prescription', rx.id, { ...r, doctorVoice: !!voice });
     } catch (e) {
       console.error(`[rx] explanation call failed for ${rx.id}`, e);
     }
