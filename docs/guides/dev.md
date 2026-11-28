@@ -16,7 +16,7 @@
    - `packages/providers/src/speech/{sarvam,elevenlabs,openai-speech,audio,cache,real}.ts`, `packages/providers/src/ocr/{openai,real}.ts`
    - `packages/clinical/**` (except `data/medicines.json`, which is Abhinav's)
    - `packages/domain/src/session-machine.ts`, `booth-context.ts`, `booth-turn.ts`, `case-packaging.ts`
-   - `packages/agents/src/{intake,considerations,answer-parser,redflag,report-summary,case-summary,correction}.ts` and matching fixtures
+   - `packages/agents/src/{intake,considerations,answer-parser,redflag,report-summary,case-summary,correction,question-planner}.ts` and matching fixtures
    - booth keys (`booth.*`) in `packages/i18n/src/*.json`
    - `scripts/voice-ab.ts`
 4. **Not yours:** Prisma schema, contracts, factory, next.config. If you need a change there, **stop and ask** (Garvit owns them). Exception: you may add **one import line** `import './speech/real';` (and `import './ocr/real';`) to `packages/providers/src/index.ts`.
@@ -238,17 +238,34 @@ Also add `scripts/stt-accuracy.ts`: reads `storage/samples/*.wav` + `*.txt` grou
 
 ---
 
-## Step D2: Clinical engine (red flags, question banks, specialty map)
+## Step D2: Clinical engine (red flags, question banks, specialty map, planner)
 
 **Files:**
 - `packages/clinical/data/redflags.json`
-- `packages/clinical/data/questions/{ACID_REFLUX,CARDIAC,MUSCULOSKELETAL,RESPIRATORY,FEVER_INFECTION,FEVER_WARNING,JOINT,GENERAL}.json`
+- `packages/clinical/data/questions/{ABDOMINAL,ACID_REFLUX,CARDIAC,DIABETES,ENT,EYE,FEVER_INFECTION,FEVER_WARNING,GENERAL,JOINT,MUSCULOSKELETAL,NEUROLOGICAL,RESPIRATORY,SKIN,URINARY}.json` (15 categories)
 - `packages/clinical/data/specialty_map.json`
 - `packages/clinical/data/symptom_categories.json`: symptom → candidate categories
 - `packages/clinical/src/redflags.ts`, `questions.ts`, `specialty.ts`, `index.ts`
-- `packages/clinical/src/redflags.test.ts`
+- `packages/clinical/src/{redflags,questions}.test.ts`
+- `packages/agents/src/question-planner.ts` + `packages/agents/prompts/question-planner.md` + matching mock fixture + test — **LLM-first planner** (see "Design note: question planner" below)
 
-> ⚠️ Mark every data file with `"version": "0.1-demo-NOT-clinically-validated"`. A licensed doctor must review it before any real use.
+> ⚠️ Mark every data file with `"version": "0.1-demo-NOT-clinically-validated"` (bumped to `0.2-...` as the banks were expanded). A licensed doctor must review it before any real use.
+
+### Design note: question planner (added after guide publication)
+
+The guide originally specified a deterministic `nextQuestion(...)` in `@nuskha/clinical`. That function still exists and remains the **fallback** when there is no `OPENAI_API_KEY`, when `LLM_PROVIDER=mock`, or when the LLM output fails validation.
+
+Primary path is now an LLM planner agent (`@nuskha/agents` → `planNextQuestion(...)`, system tag `#agent:question-planner`):
+
+1. Caller passes `{ symptomsEn, categories, asked, history, flags, maxQuestions, historySkipMonths }`.
+2. Planner pre-filters bank candidates: drops `asked`, drops questions whose `historyKey` matches an item recorded within `historySkipMonths`.
+3. LLM receives the pre-filtered candidate list plus context and returns `{ source: "bank" | "generated", id, textEn, answerType, choices?, category, rationale }`.
+   - **bank** → caller uses the canonical bank `textEn` (TTS cache from D1 still hits). Old-history matches get the confirmOnly rewrite `"Earlier you said <value>. Is that still true?"`.
+   - **generated** → id is forced to start with `gen_`; question goes out verbatim (TTS cache miss; one extra translate + TTS call accepted).
+   - **`__none__`** → planner returns `null`.
+4. On any failure (KeyNotSetError, parse failure, unknown bank id, already-asked id) → fall back to `nextQuestion(...)`.
+
+Why hybrid: bank questions stay doctor-reviewable, cheap to TTS and cached; generation handles novel patient utterances the banks don't cover (e.g. "the burning gets worse after cold milk"). R2 (emergency detection) stays fully deterministic and runs **before** the planner — the planner never sees or affects red-flag behaviour.
 
 **`redflags.json` format:**
 ```json
@@ -365,15 +382,19 @@ export function nextQuestion(args: {
 }
 ```
 
-**Tests (`redflags.test.ts`, `questions.test.ts`):**
+**Tests (`redflags.test.ts`, `questions.test.ts`, `question-planner.test.ts`):**
 - "chest pain spreading to my left arm and sweating" → CP_RADIATE and CP_SWEAT
 - "chest burning after food, no sweating" → **no** CP_SWEAT (negation)
 - spo2 = 89 → VITAL_SPO2
 - "I want to end my life" → SELF_HARM with action TELE_MANAS
 - A history item for `MEDICATION:antacid` recorded 2 months ago → `antacid_use` is skipped
 - maxQuestions is respected
+- Planner: without `OPENAI_API_KEY`, `planNextQuestion` falls back to the deterministic `nextQuestion`
+- Planner: a `source: "generated"` LLM output is returned verbatim with `gen_` id prefix
+- Planner: an unknown bank id or already-asked id from the LLM triggers the deterministic fallback
+- Planner: an old-history bank pick is rewritten as a `confirmOnly` prompt
 
-🛑 **STOP.** Suggested commit message: `feat(clinical): red-flag rules engine, question banks and specialty map`.
+🛑 **STOP.** Suggested commit message: `feat(clinical): expand question banks and add rank-then-generate LLM planner`.
 
 ---
 

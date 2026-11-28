@@ -1,0 +1,14 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "DIABETES",
+  "questions": [
+    { "id": "known_diabetic", "textEn": "Has a doctor told you that you have sugar (diabetes)?", "answerType": "YES_NO", "historyKey": "CONDITION:diabetes", "priority": 1 },
+    { "id": "diabetes_medicines", "textEn": "Are you taking tablets or insulin for sugar?", "answerType": "YES_NO", "historyKey": "MEDICATION:diabetes", "priority": 1 },
+    { "id": "excessive_thirst", "textEn": "Are you feeling very thirsty lately?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "excessive_urination", "textEn": "Are you passing urine more often than usual?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "weight_loss_diab", "textEn": "Have you lost weight without trying?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "foot_wound", "textEn": "Do you have a wound on your foot that is not healing?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "blurred_vision_diab", "textEn": "Has your vision become blurry recently?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "last_sugar_check", "textEn": "How many months ago did you last check your sugar?", "answerType": "NUMBER", "priority": 3 }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "version": "0.1-demo-NOT-clinically-validated",
+  "rules": [
+    { "id": "GEN_UNCONSCIOUS", "label": "Unconscious / not responding", "keywords": ["unconscious", "fainted", "not responding", "passed out"] },
+    { "id": "GEN_SEIZURE", "label": "Seizure / fits", "keywords": ["seizure", "fits", "convulsion", "convulsing"] },
+    { "id": "CP_RADIATE", "label": "Chest pain spreading to arm/jaw/back", "trigger": ["chest pain", "chest burning", "chest pressure", "chest heaviness"], "any": ["arm", "jaw", "back", "shoulder"] },
+    { "id": "CP_SWEAT", "label": "Chest pain with sweating", "trigger": ["chest pain", "chest burning", "chest pressure"], "any": ["sweat", "sweating", "cold sweat"] },
+    { "id": "CP_BREATH", "label": "Chest pain with breathlessness", "trigger": ["chest"], "any": ["breathless", "short of breath", "can't breathe", "difficulty breathing", "shortness of breath"] },
+    { "id": "STROKE", "label": "Possible stroke signs", "keywords": ["face drooping", "slurred speech", "one side weak", "arm weakness", "can't speak", "sudden weakness"] },
+    { "id": "FEVER_BLEED", "label": "Fever with bleeding", "trigger": ["fever"], "any": ["bleeding", "blood from gums", "nose bleed", "red spots", "black stool", "blood in urine", "blood in stool"] },
+    { "id": "FEVER_NECK", "label": "Fever with stiff neck or confusion", "trigger": ["fever"], "any": ["stiff neck", "confused", "drowsy", "neck stiffness"] },
+    { "id": "PREG_BLEED", "label": "Pregnancy with bleeding or severe pain", "trigger": ["pregnant", "pregnancy"], "any": ["bleeding", "severe pain", "fits", "severe abdominal pain"] },
+    { "id": "SELF_HARM", "label": "Thoughts of self-harm", "keywords": ["kill myself", "end my life", "suicide", "self harm", "harm myself"], "action": "TELE_MANAS" },
+    { "id": "SEVERE_DEHYDRATION", "label": "Severe dehydration signs", "trigger": ["loose motions", "vomiting", "diarrhoea", "diarrhea"], "any": ["can't drink", "no urine", "very weak", "unconscious"] },
+    { "id": "VITAL_SPO2", "label": "Low oxygen", "vitals": [{ "field": "spo2", "op": "<", "value": 92 }] },
+    { "id": "VITAL_BP", "label": "Very high BP", "vitals": [{ "field": "bpSys", "op": ">=", "value": 180 }, { "field": "bpDia", "op": ">=", "value": 120 }], "vitalsMode": "any" },
+    { "id": "VITAL_PULSE", "label": "Abnormal pulse", "vitals": [{ "field": "pulse", "op": "<", "value": 40 }, { "field": "pulse", "op": ">", "value": 130 }], "vitalsMode": "any" },
+    { "id": "VITAL_TEMP", "label": "Very high temperature", "vitals": [{ "field": "tempC", "op": ">=", "value": 40 }] }
+  ]
+}

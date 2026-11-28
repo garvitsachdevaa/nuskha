@@ -1,0 +1,21 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "map": {
+    "CARDIAC": "Cardiology",
+    "ACID_REFLUX": "Gastroenterology",
+    "ABDOMINAL": "Gastroenterology",
+    "MUSCULOSKELETAL": "General Medicine",
+    "RESPIRATORY": "Pulmonology",
+    "FEVER_INFECTION": "General Medicine",
+    "FEVER_WARNING": "General Medicine",
+    "JOINT": "Orthopaedics",
+    "URINARY": "General Medicine",
+    "NEUROLOGICAL": "Neurology",
+    "SKIN": "Dermatology",
+    "ENT": "ENT",
+    "EYE": "Ophthalmology",
+    "DIABETES": "General Medicine",
+    "GENERAL": "General Medicine",
+    "default": "General Medicine"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "JOINT",
+  "questions": [
+    { "id": "joint_site", "textEn": "Which joint is painful: knee, back, shoulder, or other?", "answerType": "CHOICE", "choices": ["knee", "back", "shoulder", "other"], "priority": 1 },
+    { "id": "swelling", "textEn": "Is that joint swollen or red?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "joint_injury", "textEn": "Did you hurt that joint recently?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "morning_stiffness", "textEn": "Is it stiff in the morning for more than half an hour?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "pain_both_sides", "textEn": "Does the pain affect joints on both sides of the body?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "joint_duration_days", "textEn": "How many days has it been painful?", "answerType": "NUMBER", "priority": 3 },
+    { "id": "walking_difficulty", "textEn": "Is it hard to walk because of the pain?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "worse_evening", "textEn": "Does the pain get worse by the end of the day?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "gout_history", "textEn": "Have you had gout or high uric acid before?", "answerType": "YES_NO", "historyKey": "CONDITION:gout", "priority": 4 }
+  ]
+}

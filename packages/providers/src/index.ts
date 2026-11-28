@@ -1,6 +1,7 @@
 // @nuskha/providers: every external service behind an interface, with mocks and a key-aware factory.
 // Dev adds `import './speech/real';` and `import './ocr/real';` here (D1, D6).
 // Abhinav adds `import './telephony/real';` here (A8).
+import './speech/real';
 export { KEY_FEATURES, isKeySet, KeyNotSetError, requireKey, keyStatus } from './keys';
 export {
   providers,

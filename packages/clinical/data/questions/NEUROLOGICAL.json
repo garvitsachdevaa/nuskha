@@ -1,0 +1,14 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "NEUROLOGICAL",
+  "questions": [
+    { "id": "headache_days", "textEn": "How many days have you had the headache?", "answerType": "NUMBER", "priority": 1 },
+    { "id": "headache_worst_ever", "textEn": "Is this the worst headache you have ever had?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "head_side", "textEn": "Is the headache on one side, or all over the head?", "answerType": "CHOICE", "choices": ["one side", "both sides", "back of head", "forehead"], "priority": 2 },
+    { "id": "dizziness_spinning", "textEn": "Do you feel the room is spinning around you?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "numbness_weakness", "textEn": "Do you feel weakness or numbness in any arm or leg?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "vision_change", "textEn": "Has your vision become blurry or double?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "fainted", "textEn": "Did you faint or lose consciousness?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "migraine_history", "textEn": "Have you had migraines before?", "answerType": "YES_NO", "historyKey": "CONDITION:migraine", "priority": 3 }
+  ]
+}
