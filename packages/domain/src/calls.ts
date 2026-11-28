@@ -362,7 +362,8 @@ export async function placeCall(callId: string): Promise<void> {
   if (!script) throw new Error(`Call ${callId} has no script`);
   await prisma.callLog.update({
     where: { id: callId },
-    data: { status: 'RINGING', attempts: { increment: 1 }, script: json({ ...script, meta: { ...script.meta, lastPlacedAt: new Date().toISOString() } }) },
+    // A retry starts again from the disclosure (R14), e.g. after the patient hung up mid-call.
+    data: { status: 'RINGING', stepIndex: 0, attempts: { increment: 1 }, script: json({ ...script, meta: { ...script.meta, lastPlacedAt: new Date().toISOString() } }) },
   });
   await providers.telephony().placeCall({ callId, patientId: call.patientId, to: call.patient.phone, language: call.language });
 }

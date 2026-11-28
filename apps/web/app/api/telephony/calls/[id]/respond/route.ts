@@ -1,18 +1,18 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@nuskha/db';
-import { classifyDigit, classifySpeech, dangerSigns, declineCall, getTurn, readScript, respond, walk, type Outcome } from '@nuskha/domain';
-import { checkTeachback, classifyFollowup } from '@nuskha/agents';
-import { KeyNotSetError, providers } from '@nuskha/providers';
+import { declineCall, getTurn, readScript, respond, walk } from '@nuskha/domain';
+import { providers } from '@nuskha/providers';
 import { withKeyHandling } from '@/lib/api';
-import { isLang, orNotice, translateText } from '../../../../doctor/_lib/speech';
+import { isLang } from '../../../../doctor/_lib/speech';
 import { telephonyGate } from '../../../_lib/gate';
+import { fromDigit, fromWords } from '../../../_lib/answer';
 
 export const dynamic = 'force-dynamic';
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 const DIGITS = /^[0-9*#]$/;
 
-// POST /api/telephony/calls/[id]/respond
+// POST /api/telephony/calls/[id]/respond  (phone simulator)
 //   { action: 'answer' | 'decline' }        → pick up / reject the ringing call
 //   { stepId, digit }                       → keypad answer
 //   multipart { stepId, audio }             → spoken answer (STT → English → classify; needs a speech key)
@@ -59,47 +59,19 @@ export const POST = withKeyHandling(async (req: Request, ctx: RouteContext<'/api
     const t = await getTurn(id); // stale or duplicate submit: replay the current turn
     return 'error' in t ? NextResponse.json(t, { status: 409 }) : NextResponse.json(t);
   }
-  const expect = gather.gather.expect;
 
-  // Keypad.
   if (digit) {
-    const outcome = classifyDigit(expect, digit);
-    const answerText = expect === 'FREE' && (outcome === 'YES' || outcome === 'NO') ? (outcome === 'YES' ? 'Yes' : 'No') : undefined;
-    const t = await respond(id, { stepId, outcome: expect === 'FREE' && answerText ? 'DEFAULT' : outcome, digit, transcript: answerText, transcriptEn: answerText });
+    const c = fromDigit(gather, digit);
+    const t = await respond(id, { stepId, ...c });
     return 'error' in t ? NextResponse.json(t, { status: 409 }) : NextResponse.json(t);
   }
 
   // Speech: transcribe in the call's language (throws KeyNotSetError → 503 if no speech key).
   const lang = isLang(call.language) ? call.language : 'en-IN';
-  const buf = Buffer.from(await audio!.arrayBuffer());
-  const stt = await providers.stt().stt(buf, { language: lang, mimeType: audio!.type || 'audio/webm' });
-  const transcript = stt.text.trim();
-  const en = lang === 'en-IN' ? { value: transcript } : await orNotice(() => translateText(transcript, lang, 'en-IN'));
-  const transcriptEn = en.value ?? '';
-
-  let outcome: Outcome = classifySpeech(expect, [transcript, transcriptEn]);
-  if (outcome !== 'STOP' && expect === 'TEACHBACK') {
-    try {
-      outcome = await checkTeachback({ itemDescription: gather.teachback?.description ?? '', patientWordsEn: transcriptEn || transcript });
-    } catch (e) {
-      if (!(e instanceof KeyNotSetError)) throw e;
-      outcome = 'UNCLEAR'; // no AI key: be conservative (re-explain, then a human callback)
-    }
-  }
-  if (outcome !== 'STOP' && expect === 'FEELING') {
-    // R7: deterministic danger screen first (any hit → DANGER), then the follow-up agent.
-    if (dangerSigns([transcript, transcriptEn]).length) outcome = 'DANGER';
-    else {
-      try {
-        outcome = await classifyFollowup(transcriptEn || transcript);
-      } catch (e) {
-        if (!(e instanceof KeyNotSetError)) throw e;
-        outcome = 'UNCLEAR'; // no AI key: ask again, then a human callback (keypad 1/2/3 still works)
-      }
-    }
-  }
-  if (!transcript && outcome !== 'STOP') outcome = 'UNCLEAR';
-
-  const t = await respond(id, { stepId, outcome, transcript, transcriptEn });
-  return 'error' in t ? NextResponse.json(t, { status: 409 }) : NextResponse.json({ ...t, heard: { transcript, transcriptEn, outcome } });
+  const stt = await providers.stt().stt(Buffer.from(await audio!.arrayBuffer()), { language: lang, mimeType: audio!.type || 'audio/webm' });
+  const c = await fromWords(gather, stt.text, call.language);
+  const t = await respond(id, { stepId, ...c });
+  return 'error' in t
+    ? NextResponse.json(t, { status: 409 })
+    : NextResponse.json({ ...t, heard: { transcript: c.transcript ?? '', transcriptEn: c.transcriptEn ?? '', outcome: c.outcome } });
 });

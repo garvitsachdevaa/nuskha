@@ -10,6 +10,7 @@ import { audit } from '@/lib/audit';
 import { requireDoctor } from '../../../_lib/doctor-auth';
 import { authorizeRx, currentHash, explainerInput, readMeta, rxInclude, toRxView } from '../../../_lib/rx';
 import { speakOrSilent } from '../../../_lib/speech';
+import { doctorVoice } from '../../../_lib/voice-clone';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,8 +94,11 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
   const segmentsEn = Object.fromEntries(templateExplanation(explainerInput(rx)).callSegments.map((s) => [s.id, s.text]));
   after(async () => {
     try {
-      const r = await startRxExplainCall(rx.id, speakOrSilent, segmentsEn);
-      await audit(auth.session, 'prescription.explain_call', 'Prescription', rx.id, r);
+      // R14: the doctor's cloned voice only with recorded consent + flag + key; otherwise the standard voice.
+      const d = await prisma.doctor.findUnique({ where: { id: rx.doctorId }, select: { voiceCloneConsent: true, voiceId: true } });
+      const voice = d ? doctorVoice(d) : undefined;
+      const r = await startRxExplainCall(rx.id, (t, l) => speakOrSilent(t, l, voice), segmentsEn);
+      await audit(auth.session, 'prescription.explain_call', 'Prescription', rx.id, { ...r, doctorVoice: !!voice });
     } catch (e) {
       console.error(`[rx] explanation call failed for ${rx.id}`, e);
     }

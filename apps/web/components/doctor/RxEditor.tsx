@@ -115,10 +115,13 @@ export function RxEditor({
   caseId,
   onClose,
   onCaseChanged,
+  onStartVideo,
 }: {
   caseId: string;
   onClose: () => void;
   onCaseChanged: () => void;
+  /** A8: opens the video consult (sets consult mode VIDEO). */
+  onStartVideo?: () => Promise<boolean>;
 }) {
   const [rx, setRx] = useState<RxView | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -243,9 +246,11 @@ export function RxEditor({
 
   const startVideo = async () => {
     setBusy('Switching to video consult…');
-    const r = await sendJson(`/api/doctor/cases/${caseId}/consult-mode`, 'POST', { mode: 'VIDEO' });
+    const ok = onStartVideo
+      ? await onStartVideo()
+      : (await sendJson(`/api/doctor/cases/${caseId}/consult-mode`, 'POST', { mode: 'VIDEO' })).ok;
     setBusy(null);
-    if (!r.ok) return setError('Could not switch to video.');
+    if (!ok) return setError('Could not switch to video.');
     setVideoStub(true);
     onCaseChanged();
     const fresh = await getJson<{ prescription: RxView | null }>(`/api/doctor/cases/${caseId}/prescription`);
@@ -292,7 +297,7 @@ export function RxEditor({
           ))}
           {videoStub && (
             <p className="rounded border border-blue-300 bg-blue-50 p-2 text-sm text-blue-900">
-              🎥 Consult mode is now <b>video</b>. The live video panel arrives in A8; prescribing checks were re-run for video.
+              🎥 Consult mode is now <b>video</b> (video window bottom-right); prescribing checks were re-run for video.
             </p>
           )}
 

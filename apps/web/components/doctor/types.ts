@@ -21,6 +21,8 @@ export type DoctorMe = {
   id: string;
   name: string;
   qualification: string;
+  registrationNumber: string;
+  signatureUrl: string | null;
   specialties: string[];
   available: boolean;
   maxQueue: number;

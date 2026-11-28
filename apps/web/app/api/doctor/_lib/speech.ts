@@ -61,9 +61,10 @@ const EXT: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 
  * served from storage/tts/<hash>.<ext> (public to the phone simulator via /api/files/tts/...).
  * Throws KeyNotSetError if no TTS key.
  */
-export async function cachedTts(text: string, language: LangCode): Promise<string> {
+export async function cachedTts(text: string, language: LangCode, voice?: string): Promise<string> {
   const ttsMode = process.env.TTS_PROVIDER || 'auto';
-  const hash = createHash('sha256').update(`${ttsMode}|${language}|${text}`).digest('hex').slice(0, 32);
+  // The voice is part of the key only when set, so standard-voice files stay shared with the worker's cache.
+  const hash = createHash('sha256').update(`${ttsMode}|${language}|${text}${voice ? `|voice:${voice}` : ''}`).digest('hex').slice(0, 32);
   for (const ext of new Set(Object.values(EXT))) {
     const rel = `tts/${hash}.${ext}`;
     try {
@@ -73,7 +74,7 @@ export async function cachedTts(text: string, language: LangCode): Promise<strin
       // not cached in this format
     }
   }
-  const { audio, mimeType } = await providers.tts().tts(text, { language });
+  const { audio, mimeType } = await providers.tts().tts(text, { language, ...(voice ? { voice } : {}) });
   const rel = `tts/${hash}.${EXT[mimeType] ?? 'wav'}`;
   await mkdir(path.join(STORAGE_ROOT, 'tts'), { recursive: true });
   await writeFile(path.join(STORAGE_ROOT, rel), audio);
@@ -91,8 +92,8 @@ export async function orNotice<T>(fn: () => Promise<T>): Promise<{ value: T; not
 }
 
 /** For call scripts (A6): cached TTS URL, or '' when TTS is unavailable (captions-only call). */
-export async function speakOrSilent(text: string, language: string): Promise<string> {
+export async function speakOrSilent(text: string, language: string, voice?: string): Promise<string> {
   if (!isLang(language)) return '';
-  const r = await orNotice(() => cachedTts(text, language));
+  const r = await orNotice(() => cachedTts(text, language, voice));
   return r.value ?? '';
 }
