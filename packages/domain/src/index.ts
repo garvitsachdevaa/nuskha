@@ -2,3 +2,23 @@
 // access, consent, radar, audit (Garvit).
 export { assignCase, slaSweep, pickDoctor, ACTIVE_STATUSES } from './routing';
 export type { DoctorCandidate, SlaSweepResult } from './routing';
+export { auditLog, SYSTEM, type AuditActor } from './audit';
+export {
+  grantAccess,
+  canAccessCase,
+  activeGrant,
+  revokeAccess,
+  requestAccess,
+  answerAccessRequest,
+  accessHours,
+  accessGraceMinutes,
+  type AccessRequestScript,
+} from './access';
+export {
+  recordConsent,
+  hasConsent,
+  type ConsentType,
+  type CaptureMethod,
+  type RecordConsentInput,
+  type ConsentSubject,
+} from './consent';

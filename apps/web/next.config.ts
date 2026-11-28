@@ -1,4 +1,10 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
+import { loadEnvConfig } from '@next/env';
+
+// Local dev: load the repo-root .env (if any) so one .env serves web + worker + prisma.
+// Docker passes env vars directly; missing .env is fine (zero-.env rule).
+loadEnvConfig(path.resolve(process.cwd(), '../..'));
 
 const nextConfig: NextConfig = {
   transpilePackages: [
