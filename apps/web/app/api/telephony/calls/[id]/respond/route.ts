@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@nuskha/db';
-import { classifyDigit, classifySpeech, declineCall, getTurn, readScript, respond, walk, type Outcome } from '@nuskha/domain';
-import { checkTeachback } from '@nuskha/agents';
+import { classifyDigit, classifySpeech, dangerSigns, declineCall, getTurn, readScript, respond, walk, type Outcome } from '@nuskha/domain';
+import { checkTeachback, classifyFollowup } from '@nuskha/agents';
 import { KeyNotSetError, providers } from '@nuskha/providers';
 import { withKeyHandling } from '@/lib/api';
 import { isLang, orNotice, translateText } from '../../../../doctor/_lib/speech';
@@ -84,6 +84,18 @@ export const POST = withKeyHandling(async (req: Request, ctx: RouteContext<'/api
     } catch (e) {
       if (!(e instanceof KeyNotSetError)) throw e;
       outcome = 'UNCLEAR'; // no AI key: be conservative (re-explain, then a human callback)
+    }
+  }
+  if (outcome !== 'STOP' && expect === 'FEELING') {
+    // R7: deterministic danger screen first (any hit → DANGER), then the follow-up agent.
+    if (dangerSigns([transcript, transcriptEn]).length) outcome = 'DANGER';
+    else {
+      try {
+        outcome = await classifyFollowup(transcriptEn || transcript);
+      } catch (e) {
+        if (!(e instanceof KeyNotSetError)) throw e;
+        outcome = 'UNCLEAR'; // no AI key: ask again, then a human callback (keypad 1/2/3 still works)
+      }
     }
   }
   if (!transcript && outcome !== 'STOP') outcome = 'UNCLEAR';

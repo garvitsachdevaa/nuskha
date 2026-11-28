@@ -14,10 +14,24 @@ type Toast = { id: string; caseId: string; text: string; loud: boolean };
 const POLL_MS = 30_000;
 
 /** Joins the doctor's realtime room once their id is known (useRealtime needs a stable room). */
-function DoctorRealtime({ doctorId, onNew, onNudge }: { doctorId: string; onNew: () => void; onNudge: (caseId: string) => void }) {
+type DangerAlert = { caseId: string; patientFirstName?: string };
+
+function DoctorRealtime({
+  doctorId,
+  onNew,
+  onNudge,
+  onDanger,
+}: {
+  doctorId: string;
+  onNew: () => void;
+  onNudge: (caseId: string) => void;
+  onDanger: (p: DangerAlert) => void;
+}) {
   useRealtime(ROOMS.doctor(doctorId), {
     'case:new': () => onNew(),
     'case:sla_nudge': (p: { caseId: string }) => onNudge(p.caseId),
+    // A7: a follow-up check-in found a danger sign (patient told to call 108). Event pending in contracts (Garvit).
+    'followup:danger': (p: DangerAlert) => onDanger(p),
   });
   return null;
 }
@@ -108,7 +122,21 @@ export function QueueView() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {me && <DoctorRealtime doctorId={me.id} onNew={() => void load()} onNudge={onNudge} />}
+      {me && (
+        <DoctorRealtime
+          doctorId={me.id}
+          onNew={() => void load()}
+          onNudge={onNudge}
+          onDanger={(p) => {
+            playAlert(true);
+            pushToast({
+              caseId: p.caseId,
+              loud: true,
+              text: `🚨 Follow-up call: ${p.patientFirstName ?? 'a patient'} reported a danger sign and was told to call 108 now.`,
+            });
+          }}
+        />
+      )}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-3">
         <div>
           <h1 className="text-xl font-bold">Nuskha · Doctor queue</h1>

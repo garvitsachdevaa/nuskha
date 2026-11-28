@@ -41,6 +41,7 @@ export {
   startDoctorQuestionCall,
   startAccessRequestCall,
   sweepCalls,
+  fileSpeaker,
   phrasesFor,
   CALL_PHRASES,
   MAX_ATTEMPTS,
@@ -55,6 +56,25 @@ export {
   type RespondInput,
   type StartResult,
 } from './calls';
+export {
+  createPlanFromPrescription,
+  planReminders,
+  checkinDaysFor,
+  buildReminderSteps,
+  buildCheckinSteps,
+  fireReminder,
+  fireCheckin,
+  reminderSweep,
+  checkinSweep,
+  nextCheckinDay,
+  missedCount,
+  dangerSigns,
+  inQuietHours,
+  istDayStart,
+  atIst,
+  FOLLOWUP_PHRASES,
+  type PlanItem,
+} from './followup';
 export { auditLog, SYSTEM, type AuditActor } from './audit';
 export {
   grantAccess,

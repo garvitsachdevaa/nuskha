@@ -4,8 +4,11 @@
 // - CONSENT: "Dr. X wants to see your records again" (G6 access request, R11/R12).
 // R14: every script's first step is the AI disclosure. "stop" / "stop calls" at any gather ends the call
 // and stops future calls.
+import { createHash } from 'node:crypto';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { prisma, type CallLog, type Prisma } from '@nuskha/db';
-import { emitRealtime, providers } from '@nuskha/providers';
+import { emitRealtime, providers, KeyNotSetError } from '@nuskha/providers';
 import { ROOMS } from '@nuskha/contracts';
 import { auditLog, SYSTEM } from './audit';
 import { answerAccessRequest, type AccessRequestScript } from './access';
@@ -18,7 +21,9 @@ export type Seg = { text: string; textEn?: string; audioUrl: string };
 export type Expect = 'YES_NO' | 'REPEAT_OR_NEXT' | 'TEACHBACK' | 'TAKEN' | 'FEELING' | 'FREE';
 export type Outcome =
   | 'YES' | 'NO' | 'REPEAT' | 'CORRECT' | 'WRONG' | 'BETTER' | 'SAME' | 'WORSE' | 'DANGER' | 'UNCLEAR' | 'STOP' | 'DEFAULT';
-export type Effect = 'REMINDER_OPT_IN' | 'TEACHBACK_FAILED' | 'STOP_CALLS' | 'SAVE_DOCTOR_ANSWER' | 'ACCESS_ALLOW' | 'ACCESS_DENY';
+export type Effect =
+  | 'REMINDER_OPT_IN' | 'TEACHBACK_FAILED' | 'STOP_CALLS' | 'SAVE_DOCTOR_ANSWER' | 'ACCESS_ALLOW' | 'ACCESS_DENY'
+  | 'REMINDER_TAKEN' | 'BOOK_APPOINTMENT' | 'DANGER_ALERT' | 'HUMAN_CALLBACK';
 export type Step = {
   id: string;
   say: Seg[];
@@ -405,10 +410,59 @@ async function runEffect(call: CallLog, script: CallScriptDoc, step: Step, paylo
   switch (step.effect) {
     case 'REMINDER_OPT_IN': {
       await recordConsent({ patientId: call.patientId, type: 'CALLS', granted: true, language: call.language, textVersion: 'v1', capturedVia: 'VOICE' });
-      // A7 (createPlanFromPrescription) hooks in here.
       await auditLog(SYSTEM, 'call.reminders_opt_in', 'CallLog', call.id, { prescriptionId: script.meta.prescriptionId ?? null });
+      if (script.meta.prescriptionId) {
+        const { createPlanFromPrescription } = await import('./followup'); // A7 (lazy: followup imports calls)
+        await createPlanFromPrescription(script.meta.prescriptionId);
+      }
       return 'REMINDER_OPT_IN';
     }
+    case 'REMINDER_TAKEN': {
+      const reminderId = script.meta.reminderId as string | undefined;
+      if (reminderId) await prisma.reminder.update({ where: { id: reminderId }, data: { status: 'TAKEN' } });
+      return 'TAKEN';
+    }
+    case 'BOOK_APPOINTMENT': {
+      // R7: worse / no improvement → a visit at the patient's last booth, next day 10:00 IST.
+      const rx = script.meta.prescriptionId
+        ? await prisma.prescription.findUnique({ where: { id: script.meta.prescriptionId }, select: { case: { select: { specialtyRequired: true } } } })
+        : null;
+      const lastSession = await prisma.boothSession.findFirst({ where: { patientId: call.patientId }, orderBy: { startedAt: 'desc' }, select: { boothId: true } });
+      const { istDayStart, atIst } = await import('./followup');
+      const appt = await prisma.appointment.create({
+        data: {
+          patientId: call.patientId,
+          boothId: lastSession?.boothId ?? null,
+          specialty: rx?.case.specialtyRequired ?? 'General Medicine',
+          slotStart: atIst(istDayStart(new Date()), '10:00', 1),
+          mode: 'BOOTH',
+        },
+      });
+      await auditLog(SYSTEM, 'followup.appointment_booked', 'Appointment', appt.id, { callId: call.id, planId: script.meta.planId ?? null });
+      return 'APPOINTMENT_BOOKED';
+    }
+    case 'DANGER_ALERT': {
+      // R7: danger → 108 / hospital (spoken), plus an alert to the original doctor and a metrics flag.
+      const rx = script.meta.prescriptionId
+        ? await prisma.prescription.findUnique({
+            where: { id: script.meta.prescriptionId },
+            select: { doctorId: true, caseId: true, case: { select: { patient: { select: { name: true } } } } },
+          })
+        : null;
+      if (rx) {
+        await emitRealtime(ROOMS.doctor(rx.doctorId), 'followup:danger', {
+          caseId: rx.caseId,
+          prescriptionId: script.meta.prescriptionId,
+          patientFirstName: rx.case.patient.name.split(/\s+/)[0],
+          callId: call.id,
+        });
+      }
+      await auditLog(SYSTEM, 'followup.danger', 'CallLog', call.id, { planId: script.meta.planId ?? null, patientId: call.patientId });
+      return 'DANGER';
+    }
+    case 'HUMAN_CALLBACK':
+      await auditLog(SYSTEM, 'followup.human_callback', 'CallLog', call.id, { planId: script.meta.planId ?? null, patientId: call.patientId });
+      return 'HUMAN_CALLBACK';
     case 'TEACHBACK_FAILED':
       await auditLog(SYSTEM, 'call.teachback_failed', 'CallLog', call.id, { prescriptionId: script.meta.prescriptionId ?? null, patientId: call.patientId });
       return 'TEACHBACK_FAILED'; // counted on metrics; a human calls back
@@ -633,6 +687,8 @@ export async function sweepCalls(now: Date = new Date()): Promise<{ timedOut: st
       out.timedOut.push(call.id);
       call.status = 'NO_ANSWER';
     }
+    // Reminder and check-in retries belong to the follow-up jobs (10 minutes apart, A7).
+    if (call.status === 'NO_ANSWER' && (call.type === 'REMINDER' || call.type === 'CHECKIN')) continue;
     if (call.status === 'NO_ANSWER' && now.getTime() - last >= RETRY_AFTER_MS) {
       if (call.attempts < MAX_ATTEMPTS) {
         await placeCall(call.id);
@@ -644,4 +700,35 @@ export async function sweepCalls(now: Date = new Date()): Promise<{ timedOut: st
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// File-cached TTS for call scripts built outside the web app (worker jobs).
+// Same cache key and folder as apps/web/app/api/doctor/_lib/speech.ts (storage/tts/<hash>.<ext>).
+// ---------------------------------------------------------------------------
+const TTS_EXT: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/webm': 'webm' };
+
+export function fileSpeaker(storageRoot: string): Speak {
+  return async (text, language) => {
+    const ttsMode = process.env.TTS_PROVIDER || 'auto';
+    const hash = createHash('sha256').update(`${ttsMode}|${language}|${text}`).digest('hex').slice(0, 32);
+    for (const ext of new Set(Object.values(TTS_EXT))) {
+      try {
+        await stat(path.join(storageRoot, 'tts', `${hash}.${ext}`));
+        return `/api/files/tts/${hash}.${ext}`;
+      } catch {
+        // not cached in this format
+      }
+    }
+    try {
+      const { audio, mimeType } = await providers.tts().tts(text, { language: language as 'hi-IN' });
+      const file = `${hash}.${TTS_EXT[mimeType] ?? 'wav'}`;
+      await mkdir(path.join(storageRoot, 'tts'), { recursive: true });
+      await writeFile(path.join(storageRoot, 'tts', file), audio);
+      return `/api/files/tts/${file}`;
+    } catch (e) {
+      if (e instanceof KeyNotSetError) return ''; // captions-only call
+      throw e;
+    }
+  };
 }

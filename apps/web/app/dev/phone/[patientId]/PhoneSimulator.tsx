@@ -82,6 +82,7 @@ export function PhoneSimulator({ patientParam }: { patientParam: string }) {
   const [speechMissing, setSpeechMissing] = useState(false);
   const [recording, setRecording] = useState(false);
   const [lastHeard, setLastHeard] = useState<Turn['heard'] | null>(null);
+  const [ffNote, setFfNote] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -129,6 +130,19 @@ export function PhoneSimulator({ patientParam }: { patientParam: string }) {
   const showTurn = (t: Turn) => {
     if (t.heard) setLastHeard(t.heard);
     setState({ kind: 'incall', turn: t, index: 0, waiting: false });
+  };
+
+  // A7 demo: fire the next reminder / check-in now (the call then rings like a real one).
+  const fastForward = async (type: 'REMINDER' | 'CHECKIN') => {
+    if (!phone) return;
+    setFfNote('Calling…');
+    const r = await fetchJson<{ medicines?: string; day?: number }>('/api/dev/followup/trigger', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ patientId: phone.patientId, type }),
+    });
+    if (r.ok) setFfNote(type === 'REMINDER' ? `Reminder: ${r.data.medicines ?? ''}` : `Check-in, day ${r.data.day}`);
+    else setFfNote('error' in r && r.error === 'NO_PLAN' ? 'No reminder plan yet: say “yes” to reminders on the explanation call.' : `Nothing to fire (${'error' in r ? r.error : 'error'})`);
   };
 
   const answer = async (callId: string) => {
@@ -233,6 +247,17 @@ export function PhoneSimulator({ patientParam }: { patientParam: string }) {
               <div className="text-5xl">📱</div>
               <p className="mt-3 text-lg">{state.kind === 'ended' ? 'Call ended' : `Hi ${phone?.firstName ?? ''}`}</p>
               <p className="mt-1 text-sm text-gray-400">{state.kind === 'ended' ? '' : 'Waiting for calls from Nuskha Health…'}</p>
+              {state.kind === 'idle' && (
+                <div className="mt-8 flex flex-col gap-2">
+                  <button onClick={() => void fastForward('REMINDER')} className="rounded-full bg-gray-800 px-4 py-2 text-sm hover:bg-gray-700">
+                    ⏩ Day 2, 8:00 AM (reminder)
+                  </button>
+                  <button onClick={() => void fastForward('CHECKIN')} className="rounded-full bg-gray-800 px-4 py-2 text-sm hover:bg-gray-700">
+                    ⏩ Day 3, 10:00 AM (check-in)
+                  </button>
+                  {ffNote && <p className="text-xs text-gray-400">{ffNote}</p>}
+                </div>
+              )}
             </div>
           )}
 

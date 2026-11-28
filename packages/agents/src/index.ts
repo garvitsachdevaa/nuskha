@@ -21,3 +21,4 @@ export {
   type ExplainerOutput,
 } from './patient-explainer';
 export { checkTeachback, TeachbackSchema, type TeachbackResult } from './teachback';
+export { classifyFollowup, FollowupSchema, type FollowupClass } from './followup';
