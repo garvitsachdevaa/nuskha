@@ -1,0 +1,14 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "FEVER_WARNING",
+  "questions": [
+    { "id": "rash", "textEn": "Have you seen any rash or red spots on your skin?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "gum_bleed", "textEn": "Have you had any bleeding from the gums or nose?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "vomiting", "textEn": "Have you been vomiting?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "abdominal_pain", "textEn": "Do you have pain in the belly along with the fever?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "severe_weakness", "textEn": "Are you feeling very weak or unable to stand up?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "reduced_urine", "textEn": "Are you passing less urine than usual?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "jaundice_eyes", "textEn": "Have your eyes or skin looked yellow?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "pregnant_now", "textEn": "Are you pregnant right now?", "answerType": "YES_NO", "historyKey": "CONDITION:pregnancy", "priority": 1 }
+  ]
+}

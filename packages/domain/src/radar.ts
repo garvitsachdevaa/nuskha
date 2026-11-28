@@ -19,7 +19,8 @@ export const radarConfig = () => ({
   kMin: envNum('RADAR_K_MIN', 5),
 });
 
-export function ageBandOf(age: number): AgeBand {
+export function ageBandOf(age: number | null | undefined): AgeBand | 'unknown' {
+  if (age === null || age === undefined || !Number.isFinite(age)) return 'unknown';
   if (age < 5) return '0-4';
   if (age < 15) return '5-14';
   if (age < 30) return '15-29';
@@ -34,23 +35,25 @@ export const isRadarCluster = (c: string): c is RadarCluster => (RADAR_CLUSTERS 
 export const areaCodeOf = (e: { block: string | null; district: string }) => e.block ?? e.district;
 
 /**
- * Record one anonymised radar event for a submitted case (Dev calls this in D8).
- * Pass `sessionId` so RADAR consent is checked (R12): without it the event is skipped and null returned.
+ * Record one anonymised radar event for a submitted case (called by Dev's booth submit route, D8).
+ * If `sessionId` is given, RADAR consent is checked here too (R12): without it nothing is recorded
+ * and null is returned. Unknown age → "unknown" band; unknown sex → OTHER; unknown cluster → OTHER.
  */
 export async function recordRadarEvent(args: {
   boothId: string;
   cluster: string;
-  age: number;
-  sex: Sex;
+  age: number | null | undefined;
+  sex: Sex | null | undefined;
   sessionId?: string;
   at?: Date;
 }) {
   if (args.sessionId && !(await hasConsent({ sessionId: args.sessionId }, 'RADAR'))) return null;
   const cluster: RadarCluster = isRadarCluster(args.cluster) ? args.cluster : 'OTHER';
-  const booth = await prisma.booth.findUniqueOrThrow({
+  const booth = await prisma.booth.findUnique({
     where: { id: args.boothId },
     select: { state: true, district: true, block: true, villageCode: true },
   });
+  if (!booth) return null;
   const at = args.at ?? new Date();
   return prisma.radarEvent.create({
     data: {
@@ -60,7 +63,7 @@ export async function recordRadarEvent(args: {
       villageCode: booth.villageCode,
       cluster,
       ageBand: ageBandOf(args.age),
-      sex: args.sex,
+      sex: args.sex ?? 'OTHER',
       week: isoWeek(at),
       createdAt: at,
     },

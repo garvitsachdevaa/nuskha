@@ -1,5 +1,9 @@
 {
+  "source": "bank",
   "id": "acidity_history",
-  "textEn": "Have you had acidity or gas problems before?",
-  "answerType": "YES_NO"
+  "textEn": "Do you often get acidity or heartburn?",
+  "answerType": "YES_NO",
+  "choices": null,
+  "category": "ACID_REFLUX",
+  "rationale": "mock fixture: default to a safe low-cost history question"
 }

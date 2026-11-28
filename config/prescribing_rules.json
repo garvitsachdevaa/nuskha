@@ -1,5 +1,56 @@
 {
-  "version": "0.0-placeholder-TO-VERIFY",
-  "rules": [],
-  "neverAllowed": ["PROHIBITED"]
+  "version": "0.1-demo-TO-VERIFY",
+  "note": "Conservative demo defaults. Verify with a legal/medical reviewer against the Telemedicine Practice Guidelines (2020).",
+  "rules": [
+    {
+      "mode": "ASYNC",
+      "consult": "FIRST",
+      "allowed": [
+        "LIST_O"
+      ]
+    },
+    {
+      "mode": "LIVE_AUDIO",
+      "consult": "FIRST",
+      "allowed": [
+        "LIST_O"
+      ]
+    },
+    {
+      "mode": "VIDEO",
+      "consult": "FIRST",
+      "allowed": [
+        "LIST_O",
+        "LIST_A"
+      ]
+    },
+    {
+      "mode": "ASYNC",
+      "consult": "FOLLOW_UP",
+      "allowed": [
+        "LIST_O",
+        "LIST_B"
+      ]
+    },
+    {
+      "mode": "LIVE_AUDIO",
+      "consult": "FOLLOW_UP",
+      "allowed": [
+        "LIST_O",
+        "LIST_B"
+      ]
+    },
+    {
+      "mode": "VIDEO",
+      "consult": "FOLLOW_UP",
+      "allowed": [
+        "LIST_O",
+        "LIST_A",
+        "LIST_B"
+      ]
+    }
+  ],
+  "neverAllowed": [
+    "PROHIBITED"
+  ]
 }

@@ -1,0 +1,13 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "ENT",
+  "questions": [
+    { "id": "ent_problem", "textEn": "Where is the problem: ear, nose, or throat?", "answerType": "CHOICE", "choices": ["ear", "nose", "throat"], "priority": 1 },
+    { "id": "ear_discharge", "textEn": "Is anything coming out of the ear (liquid or pus)?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "hearing_change", "textEn": "Has your hearing become less in that ear?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "nose_block", "textEn": "Is your nose blocked?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "sore_throat_ent", "textEn": "Does it hurt when you swallow?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "voice_change", "textEn": "Has your voice become hoarse?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "ent_fever", "textEn": "Do you have fever with it?", "answerType": "YES_NO", "priority": 2 }
+  ]
+}

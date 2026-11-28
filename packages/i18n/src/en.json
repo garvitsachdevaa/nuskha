@@ -96,5 +96,48 @@
       "upcoming": "Your bookings",
       "summary": "Choose the doctor, the place and the time, then press Book."
     }
+  },
+  "booth": {
+    "greeting": "Welcome to Nuskha. Please tap your language.",
+    "yes": "Yes",
+    "no": "No",
+    "pressAndSpeak": "Press and speak",
+    "listening": "Listening…",
+    "pleaseWait": "One moment…",
+    "thankYou": "Thank you.",
+    "tapYes": "Yes, that is right",
+    "tapNo": "No, say again",
+    "vitalsTransition": "The helper will now check your blood pressure and temperature.",
+    "identify": {
+      "phonePrompt": "What is your phone number?",
+      "namePrompt": "What is your name?",
+      "agePrompt": "How old are you?",
+      "forWhomPrompt": "Is this for you or a family member?",
+      "forSelf": "For me",
+      "forFamily": "For a family member",
+      "readback": "{value}. Is that right?"
+    },
+    "emergency": {
+      "title": "Please stay seated.",
+      "body": "Help is being called now. The helper will call 108.",
+      "call108": "Call 108"
+    },
+    "teleManas": {
+      "title": "Tele-MANAS",
+      "number": "14416",
+      "body": "It is okay to ask for help. You can speak to someone who will listen."
+    },
+    "operator": {
+      "startNew": "Start new patient",
+      "pin": "Enter operator PIN",
+      "pause": "Pause",
+      "takeOver": "Take over",
+      "manualEmergency": "Manual emergency",
+      "patientLeft": "Patient left",
+      "restart": "Restart",
+      "typeHere": "Type what the patient said",
+      "send": "Send",
+      "voiceUnavailable": "Voice is not available. Use typing mode."
+    }
   }
 }

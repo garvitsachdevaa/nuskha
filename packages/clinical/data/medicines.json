@@ -1,0 +1,884 @@
+{
+  "version": "0.1-demo-categories-TO-VERIFY",
+  "note": "DEMO DATA. Categories (LIST_O / LIST_A / LIST_B / PROHIBITED) are placeholders mapped loosely to the Telemedicine Practice Guidelines (2020) lists and MUST be verified by a licensed doctor and a legal reviewer before any real use. Brands are examples only.",
+  "medicines": [
+    {
+      "generic": "Paracetamol",
+      "brands": [
+        "Crocin",
+        "Dolo",
+        "Calpol"
+      ],
+      "strengths": [
+        "500 mg",
+        "650 mg"
+      ],
+      "forms": [
+        "tablet",
+        "syrup"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "fever and pain"
+    },
+    {
+      "generic": "Oral Rehydration Salts",
+      "brands": [
+        "Electral"
+      ],
+      "strengths": [],
+      "forms": [
+        "sachet"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "dehydration from loose motions"
+    },
+    {
+      "generic": "Antacid (Aluminium + Magnesium hydroxide)",
+      "brands": [
+        "Digene",
+        "Gelusil"
+      ],
+      "strengths": [],
+      "forms": [
+        "tablet",
+        "syrup"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "acidity"
+    },
+    {
+      "generic": "Cetirizine",
+      "brands": [
+        "Cetzine",
+        "Okacet"
+      ],
+      "strengths": [
+        "10 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "allergy, sneezing and itching"
+    },
+    {
+      "generic": "Zinc sulphate",
+      "brands": [
+        "Zinconia"
+      ],
+      "strengths": [
+        "20 mg"
+      ],
+      "forms": [
+        "tablet",
+        "syrup"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "loose motions in children, with ORS"
+    },
+    {
+      "generic": "Povidone iodine",
+      "brands": [
+        "Betadine"
+      ],
+      "strengths": [
+        "5%"
+      ],
+      "forms": [
+        "ointment",
+        "solution"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "cleaning small wounds"
+    },
+    {
+      "generic": "Calamine lotion",
+      "brands": [
+        "Lacto Calamine"
+      ],
+      "strengths": [],
+      "forms": [
+        "lotion"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "itchy skin"
+    },
+    {
+      "generic": "Ferrous sulphate + Folic acid",
+      "brands": [
+        "Livogen",
+        "Fefol"
+      ],
+      "strengths": [
+        "100 mg + 0.5 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "low blood (anaemia)"
+    },
+    {
+      "generic": "Calcium carbonate + Vitamin D3",
+      "brands": [
+        "Shelcal",
+        "Calcimax"
+      ],
+      "strengths": [
+        "500 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "bone strength"
+    },
+    {
+      "generic": "Multivitamin",
+      "brands": [
+        "Becosules",
+        "Supradyn"
+      ],
+      "strengths": [],
+      "forms": [
+        "capsule",
+        "tablet"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "vitamins"
+    },
+    {
+      "generic": "Saline nasal drops",
+      "brands": [
+        "Nasivion Saline"
+      ],
+      "strengths": [
+        "0.65%"
+      ],
+      "forms": [
+        "drops"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "blocked nose"
+    },
+    {
+      "generic": "Lactulose",
+      "brands": [
+        "Duphalac"
+      ],
+      "strengths": [
+        "10 g/15 ml"
+      ],
+      "forms": [
+        "syrup"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "constipation"
+    },
+    {
+      "generic": "Ibuprofen",
+      "brands": [
+        "Brufen",
+        "Combiflam"
+      ],
+      "strengths": [
+        "200 mg",
+        "400 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "pain and swelling"
+    },
+    {
+      "generic": "Clotrimazole",
+      "brands": [
+        "Candid"
+      ],
+      "strengths": [
+        "1%"
+      ],
+      "forms": [
+        "cream",
+        "powder"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "fungal skin infection"
+    },
+    {
+      "generic": "Simethicone",
+      "brands": [
+        "Gas-X"
+      ],
+      "strengths": [
+        "40 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_O",
+      "purposeEn": "gas and bloating"
+    },
+    {
+      "generic": "Pantoprazole",
+      "brands": [
+        "Pan",
+        "Pantocid"
+      ],
+      "strengths": [
+        "40 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "acidity and gas"
+    },
+    {
+      "generic": "Omeprazole",
+      "brands": [
+        "Omez"
+      ],
+      "strengths": [
+        "20 mg"
+      ],
+      "forms": [
+        "capsule"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "acidity"
+    },
+    {
+      "generic": "Ranitidine",
+      "brands": [
+        "Rantac",
+        "Aciloc"
+      ],
+      "strengths": [
+        "150 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "acidity"
+    },
+    {
+      "generic": "Domperidone",
+      "brands": [
+        "Domstal"
+      ],
+      "strengths": [
+        "10 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "nausea and vomiting"
+    },
+    {
+      "generic": "Ondansetron",
+      "brands": [
+        "Emeset",
+        "Ondem"
+      ],
+      "strengths": [
+        "4 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "vomiting"
+    },
+    {
+      "generic": "Amoxicillin",
+      "brands": [
+        "Mox",
+        "Novamox"
+      ],
+      "strengths": [
+        "250 mg",
+        "500 mg"
+      ],
+      "forms": [
+        "capsule",
+        "syrup"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "bacterial infection"
+    },
+    {
+      "generic": "Amoxicillin + Clavulanic acid",
+      "brands": [
+        "Augmentin",
+        "Moxikind-CV"
+      ],
+      "strengths": [
+        "625 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "bacterial infection"
+    },
+    {
+      "generic": "Azithromycin",
+      "brands": [
+        "Azithral",
+        "Azee"
+      ],
+      "strengths": [
+        "250 mg",
+        "500 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "bacterial infection"
+    },
+    {
+      "generic": "Ciprofloxacin",
+      "brands": [
+        "Ciplox"
+      ],
+      "strengths": [
+        "500 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "bacterial infection"
+    },
+    {
+      "generic": "Doxycycline",
+      "brands": [
+        "Doxt"
+      ],
+      "strengths": [
+        "100 mg"
+      ],
+      "forms": [
+        "capsule"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "bacterial infection"
+    },
+    {
+      "generic": "Metronidazole",
+      "brands": [
+        "Flagyl",
+        "Metrogyl"
+      ],
+      "strengths": [
+        "400 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "stomach infection"
+    },
+    {
+      "generic": "Albendazole",
+      "brands": [
+        "Zentel"
+      ],
+      "strengths": [
+        "400 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "worms"
+    },
+    {
+      "generic": "Levocetirizine",
+      "brands": [
+        "Levocet",
+        "Xyzal"
+      ],
+      "strengths": [
+        "5 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "allergy"
+    },
+    {
+      "generic": "Montelukast",
+      "brands": [
+        "Montair"
+      ],
+      "strengths": [
+        "10 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "allergy and wheeze"
+    },
+    {
+      "generic": "Salbutamol inhaler",
+      "brands": [
+        "Asthalin"
+      ],
+      "strengths": [
+        "100 mcg/puff"
+      ],
+      "forms": [
+        "inhaler"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "wheeze and breathlessness"
+    },
+    {
+      "generic": "Dextromethorphan syrup",
+      "brands": [
+        "Benadryl DR"
+      ],
+      "strengths": [],
+      "forms": [
+        "syrup"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "dry cough"
+    },
+    {
+      "generic": "Ambroxol",
+      "brands": [
+        "Mucolite"
+      ],
+      "strengths": [
+        "30 mg"
+      ],
+      "forms": [
+        "tablet",
+        "syrup"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "cough with phlegm"
+    },
+    {
+      "generic": "Diclofenac gel",
+      "brands": [
+        "Volini",
+        "Moov"
+      ],
+      "strengths": [
+        "1%"
+      ],
+      "forms": [
+        "gel"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "joint and muscle pain"
+    },
+    {
+      "generic": "Diclofenac",
+      "brands": [
+        "Voveran"
+      ],
+      "strengths": [
+        "50 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "pain and swelling"
+    },
+    {
+      "generic": "Fluconazole",
+      "brands": [
+        "Forcan"
+      ],
+      "strengths": [
+        "150 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "fungal infection"
+    },
+    {
+      "generic": "Mupirocin",
+      "brands": [
+        "T-Bact"
+      ],
+      "strengths": [
+        "2%"
+      ],
+      "forms": [
+        "ointment"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "skin infection"
+    },
+    {
+      "generic": "Permethrin",
+      "brands": [
+        "Permite"
+      ],
+      "strengths": [
+        "5%"
+      ],
+      "forms": [
+        "cream"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "scabies"
+    },
+    {
+      "generic": "Prednisolone",
+      "brands": [
+        "Wysolone",
+        "Omnacortil"
+      ],
+      "strengths": [
+        "5 mg",
+        "10 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "swelling and allergy (steroid)"
+    },
+    {
+      "generic": "Dicyclomine",
+      "brands": [
+        "Cyclopam"
+      ],
+      "strengths": [
+        "10 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "stomach cramps"
+    },
+    {
+      "generic": "Amlodipine",
+      "brands": [
+        "Amlong",
+        "Stamlo"
+      ],
+      "strengths": [
+        "5 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_A",
+      "purposeEn": "blood pressure"
+    },
+    {
+      "generic": "Telmisartan",
+      "brands": [
+        "Telma"
+      ],
+      "strengths": [
+        "40 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "blood pressure"
+    },
+    {
+      "generic": "Losartan",
+      "brands": [
+        "Losar",
+        "Repace"
+      ],
+      "strengths": [
+        "50 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "blood pressure"
+    },
+    {
+      "generic": "Atenolol",
+      "brands": [
+        "Aten",
+        "Tenormin"
+      ],
+      "strengths": [
+        "50 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "blood pressure and heart rate"
+    },
+    {
+      "generic": "Metoprolol",
+      "brands": [
+        "Metolar",
+        "Seloken"
+      ],
+      "strengths": [
+        "25 mg",
+        "50 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "blood pressure and heart"
+    },
+    {
+      "generic": "Hydrochlorothiazide",
+      "brands": [
+        "Aquazide"
+      ],
+      "strengths": [
+        "12.5 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "blood pressure"
+    },
+    {
+      "generic": "Metformin",
+      "brands": [
+        "Glycomet",
+        "Glyciphage"
+      ],
+      "strengths": [
+        "500 mg",
+        "1000 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "sugar (diabetes)"
+    },
+    {
+      "generic": "Glimepiride",
+      "brands": [
+        "Amaryl",
+        "Glimy"
+      ],
+      "strengths": [
+        "1 mg",
+        "2 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "sugar (diabetes)"
+    },
+    {
+      "generic": "Sitagliptin",
+      "brands": [
+        "Januvia",
+        "Istavel"
+      ],
+      "strengths": [
+        "50 mg",
+        "100 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "sugar (diabetes)"
+    },
+    {
+      "generic": "Atorvastatin",
+      "brands": [
+        "Atorva",
+        "Lipitor"
+      ],
+      "strengths": [
+        "10 mg",
+        "20 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "cholesterol"
+    },
+    {
+      "generic": "Rosuvastatin",
+      "brands": [
+        "Rosuvas",
+        "Crestor"
+      ],
+      "strengths": [
+        "10 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "cholesterol"
+    },
+    {
+      "generic": "Aspirin (low dose)",
+      "brands": [
+        "Ecosprin"
+      ],
+      "strengths": [
+        "75 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "blood thinning for the heart"
+    },
+    {
+      "generic": "Clopidogrel",
+      "brands": [
+        "Clopilet",
+        "Plavix"
+      ],
+      "strengths": [
+        "75 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "blood thinning for the heart"
+    },
+    {
+      "generic": "Levothyroxine",
+      "brands": [
+        "Thyronorm",
+        "Eltroxin"
+      ],
+      "strengths": [
+        "25 mcg",
+        "50 mcg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "thyroid"
+    },
+    {
+      "generic": "Salmeterol + Fluticasone inhaler",
+      "brands": [
+        "Seroflo"
+      ],
+      "strengths": [
+        "25/250 mcg"
+      ],
+      "forms": [
+        "inhaler"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "asthma control"
+    },
+    {
+      "generic": "Insulin (human, premixed)",
+      "brands": [
+        "Huminsulin 30/70"
+      ],
+      "strengths": [
+        "40 IU/ml"
+      ],
+      "forms": [
+        "injection"
+      ],
+      "category": "LIST_B",
+      "purposeEn": "sugar (diabetes)"
+    },
+    {
+      "generic": "Tramadol",
+      "brands": [
+        "Ultracet",
+        "Contramal"
+      ],
+      "strengths": [
+        "50 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "PROHIBITED",
+      "purposeEn": "strong pain"
+    },
+    {
+      "generic": "Alprazolam",
+      "brands": [
+        "Alprax"
+      ],
+      "strengths": [
+        "0.25 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "PROHIBITED",
+      "purposeEn": "anxiety"
+    },
+    {
+      "generic": "Codeine cough syrup",
+      "brands": [
+        "Corex"
+      ],
+      "strengths": [],
+      "forms": [
+        "syrup"
+      ],
+      "category": "PROHIBITED",
+      "purposeEn": "cough"
+    },
+    {
+      "generic": "Diazepam",
+      "brands": [
+        "Valium",
+        "Calmpose"
+      ],
+      "strengths": [
+        "5 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "PROHIBITED",
+      "purposeEn": "anxiety and fits"
+    },
+    {
+      "generic": "Morphine",
+      "brands": [
+        "Morcontin"
+      ],
+      "strengths": [
+        "10 mg"
+      ],
+      "forms": [
+        "tablet"
+      ],
+      "category": "PROHIBITED",
+      "purposeEn": "severe pain"
+    }
+  ]
+}

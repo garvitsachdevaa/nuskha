@@ -1,8 +1,9 @@
 // Consent records (R12): type, language, text version, capture method, time.
 // Every change appends a new row; the LATEST row for a subject + type decides (so withdrawal works).
 import { prisma, type Consent } from '@nuskha/db';
-import { consentText, type ConsentKind } from '@nuskha/i18n';
+import { type ConsentKind } from '@nuskha/i18n';
 import { auditLog } from './audit';
+import { resolveConsentText } from './i18n-resolve';
 
 export type ConsentType = ConsentKind;
 export type CaptureMethod = 'VOICE' | 'BUTTON' | 'THUMB';
@@ -19,8 +20,10 @@ export type RecordConsentInput = {
 
 export async function recordConsent(input: RecordConsentInput): Promise<Consent> {
   if (!input.patientId && !input.sessionId) throw new Error('recordConsent needs a patientId or a sessionId');
-  // The wording the patient agreed to must exist, so the record can always be shown again.
-  if (!consentText(input.language, input.type, input.textVersion)) {
+  // R12: the exact wording the patient agreed to must be reproducible. For non-static
+  // languages this triggers one translate-on-demand → persistent cache, so a Consent record
+  // written now always resolves to the same bytes later.
+  if (!(await resolveConsentText(input.language, input.type, input.textVersion))) {
     throw new Error(`Unknown consent text ${input.type}.${input.textVersion}`);
   }
   const consent = await prisma.consent.create({

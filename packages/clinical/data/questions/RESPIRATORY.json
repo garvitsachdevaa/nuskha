@@ -1,0 +1,16 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "RESPIRATORY",
+  "questions": [
+    { "id": "cough", "textEn": "Do you have a cough along with this?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "fever_with_resp", "textEn": "Do you have fever with it?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "cough_days", "textEn": "How many days have you had the cough?", "answerType": "NUMBER", "priority": 2 },
+    { "id": "pain_on_breath", "textEn": "Does it hurt more when you breathe deeply?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "wheezing", "textEn": "Do you hear a whistling sound when you breathe?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "asthma_history", "textEn": "Do you have asthma or any lung problem?", "answerType": "YES_NO", "historyKey": "CONDITION:asthma", "priority": 2 },
+    { "id": "sputum_colour", "textEn": "If you cough up phlegm, what colour is it?", "answerType": "CHOICE", "choices": ["clear", "yellow", "green", "blood-stained", "none"], "priority": 3 },
+    { "id": "tb_exposure", "textEn": "Has anyone in your family been diagnosed with tuberculosis?", "answerType": "YES_NO", "historyKey": "FAMILY:tuberculosis", "priority": 3 },
+    { "id": "night_sweats", "textEn": "Do you sweat a lot at night with the cough?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "smoke_exposure", "textEn": "Do you smoke or breathe in wood-fire or dust at work?", "answerType": "YES_NO", "historyKey": "HABIT:smoke-exposure", "priority": 4 }
+  ]
+}

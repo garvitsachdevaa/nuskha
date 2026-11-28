@@ -1,0 +1,13 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "SKIN",
+  "questions": [
+    { "id": "skin_area", "textEn": "Where is the rash: face, hands, legs, body, or all over?", "answerType": "CHOICE", "choices": ["face", "hands", "legs", "body", "all over"], "priority": 1 },
+    { "id": "itching", "textEn": "Does it itch?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "rash_days", "textEn": "How many days have you had it?", "answerType": "NUMBER", "priority": 2 },
+    { "id": "pus_or_wound", "textEn": "Is there any pus, wound, or liquid coming from it?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "new_medicine", "textEn": "Did you start any new medicine in the last 2 weeks?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "contact_similar", "textEn": "Is anyone else at home having a similar rash?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "fever_with_rash", "textEn": "Do you have fever with the rash?", "answerType": "YES_NO", "priority": 1 }
+  ]
+}

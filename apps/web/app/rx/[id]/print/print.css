@@ -1,0 +1,217 @@
+/* Printable prescription (A5). Plain HTML so the browser shapes Telugu/Devanagari/Tamil correctly.
+   System/Noto font stack: no build-time font download (docker builds offline). */
+.rx-page {
+  --ink: #111827;
+  --muted: #4b5563;
+  --line: #d1d5db;
+  --danger: #b91c1c;
+  background: #f3f4f6;
+  min-height: 100vh;
+  color: var(--ink);
+  font-family: 'Noto Sans', 'Noto Sans Telugu', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Nirmala UI', 'Telugu Sangam MN',
+    'Kohinoor Devanagari', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+.rx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.rx-btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+.rx-btn-primary {
+  background: #1d4ed8;
+  color: #fff;
+  border-color: #1d4ed8;
+  font-weight: 600;
+}
+.rx-sheet {
+  background: #fff;
+  margin: 0 auto 32px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+}
+.rx-a4 {
+  width: 210mm;
+  max-width: calc(100vw - 32px);
+  min-height: 297mm;
+  padding: 14mm 14mm 12mm;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.rx-thermal {
+  width: 80mm;
+  max-width: calc(100vw - 32px);
+  padding: 4mm 3mm;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.rx-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 8px;
+}
+.rx-thermal .rx-head {
+  flex-direction: column;
+  gap: 4px;
+}
+.rx-brand {
+  font-size: 1.35em;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.rx-muted {
+  color: var(--muted);
+}
+.rx-small {
+  font-size: 0.88em;
+}
+.rx-section {
+  margin-top: 10px;
+}
+.rx-section h2 {
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+.rx-grid {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 2px 16px;
+}
+.rx-thermal .rx-grid {
+  grid-template-columns: auto auto;
+}
+.rx-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.rx-table th,
+.rx-table td {
+  border: 1px solid var(--line);
+  padding: 5px 6px;
+  vertical-align: top;
+  text-align: left;
+}
+.rx-table th {
+  background: #f9fafb;
+  font-size: 0.85em;
+}
+.rx-slots {
+  display: flex;
+  gap: 6px;
+  font-size: 1.4em;
+  white-space: nowrap;
+}
+.rx-slot {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+.rx-slot small {
+  font-size: 0.5em;
+  color: var(--muted);
+}
+.rx-slot.off {
+  opacity: 0.18;
+  filter: grayscale(1);
+}
+.rx-food {
+  font-size: 0.85em;
+  margin-top: 2px;
+}
+.rx-med {
+  border-top: 1px dashed var(--line);
+  padding: 6px 0;
+}
+.rx-danger {
+  border: 2px solid var(--danger);
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: var(--danger);
+  font-weight: 700;
+}
+.rx-danger ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.rx-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.rx-thermal .rx-foot {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.rx-sign img {
+  max-height: 48px;
+  max-width: 180px;
+  display: block;
+}
+.rx-thermal .rx-sign img {
+  margin: 0 auto;
+}
+.rx-qr {
+  text-align: center;
+}
+.rx-qr img {
+  width: 96px;
+  height: 96px;
+}
+.rx-thermal .rx-qr img {
+  width: 120px;
+  height: 120px;
+}
+.rx-note {
+  max-width: 210mm;
+  margin: 0 auto 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 13px;
+}
+
+@media print {
+  .rx-page {
+    background: #fff;
+  }
+  .rx-toolbar,
+  .rx-note {
+    display: none !important;
+  }
+  .rx-sheet {
+    box-shadow: none;
+    margin: 0;
+    max-width: none;
+  }
+  .rx-a4 {
+    width: auto;
+    min-height: auto;
+  }
+  .rx-danger,
+  .rx-slot.off {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
