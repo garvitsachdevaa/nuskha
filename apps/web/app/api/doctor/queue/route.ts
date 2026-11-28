@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@nuskha/db';
 import { ACTIVE_STATUSES } from '@nuskha/domain';
 import { withKeyHandling } from '@/lib/api';
-import { resolveDoctorId } from '../_lib/doctor-auth';
+import { requireDoctor } from '../_lib/doctor-auth';
+import { auditDoctor } from '../_lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,8 +12,8 @@ const URGENCY_ORDER = { EMERGENCY: 0, PRIORITY: 1, ROUTINE: 2 } as const;
 // GET /api/doctor/queue: the doctor's active cases, EMERGENCY first, then by SLA due time.
 // Patient data is minimal here: first name + age only.
 export const GET = withKeyHandling(async (req: Request) => {
-  const auth = resolveDoctorId(req);
-  if ('error' in auth) return auth.error;
+  const auth = requireDoctor(req);
+  if (auth instanceof Response) return auth;
   const { doctorId } = auth;
 
   const cases = await prisma.case.findMany({
@@ -49,16 +50,8 @@ export const GET = withKeyHandling(async (req: Request) => {
         (a.slaDueAt ?? '9999').localeCompare(b.slaDueAt ?? '9999'),
     );
 
-  // R11: case data reads are audit-logged. (Switch to G5's audit() helper once it lands.)
-  await prisma.auditLog.create({
-    data: {
-      actorType: 'doctor',
-      actorId: doctorId,
-      action: 'doctor.queue.read',
-      entity: 'Case',
-      meta: { caseIds: items.map((i) => i.caseId) },
-    },
-  });
+  // R11: case data reads are audit-logged.
+  await auditDoctor(doctorId, 'doctor.queue.read', 'Case', undefined, { caseIds: items.map((i) => i.caseId) });
 
   return NextResponse.json({ items });
 });
