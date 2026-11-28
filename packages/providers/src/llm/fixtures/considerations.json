@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "category": "ACID_REFLUX", "rationale": "chest burning after food fits GERD pattern" },
+    { "category": "CARDIAC", "rationale": "rule out cardiac cause of chest symptoms" },
+    { "category": "MUSCULOSKELETAL", "rationale": "chest-wall strain possible" }
+  ]
+}

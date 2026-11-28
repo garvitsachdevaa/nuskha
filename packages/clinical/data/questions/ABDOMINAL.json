@@ -1,0 +1,16 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "ABDOMINAL",
+  "questions": [
+    { "id": "abdo_site", "textEn": "Where is the pain in your belly: upper, around the navel, lower, or all over?", "answerType": "CHOICE", "choices": ["upper", "around navel", "lower", "all over"], "priority": 1 },
+    { "id": "pain_type_cramp", "textEn": "Is it a cramping pain that comes and goes?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "loose_motions", "textEn": "Have you had loose motions (diarrhoea)?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "loose_motions_days", "textEn": "How many days have the loose motions been?", "answerType": "NUMBER", "priority": 2 },
+    { "id": "blood_in_stool", "textEn": "Have you seen blood or black colour in the stool?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "nausea_vomiting", "textEn": "Do you feel like vomiting, or have you vomited?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "constipation", "textEn": "Are you having trouble passing stool for more than 2 days?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "bloating", "textEn": "Is your belly feeling bloated or full?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "unsafe_water", "textEn": "Have you had water or food from outside recently that others also got sick from?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "worms_history", "textEn": "Have you seen worms in your stool before?", "answerType": "YES_NO", "historyKey": "CONDITION:worms", "priority": 4 }
+  ]
+}

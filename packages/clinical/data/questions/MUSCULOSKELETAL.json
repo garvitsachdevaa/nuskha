@@ -1,0 +1,14 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "MUSCULOSKELETAL",
+  "questions": [
+    { "id": "recent_strain", "textEn": "Did you lift something heavy or do hard work recently?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "recent_injury", "textEn": "Did you have a fall or any injury in the last week?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "pain_on_press", "textEn": "Does it hurt more when you press on that spot?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "pain_on_movement", "textEn": "Does it hurt more when you move or twist that side?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "pain_side", "textEn": "Is the pain on the right side, the left side, or both?", "answerType": "CHOICE", "choices": ["right", "left", "both"], "priority": 2 },
+    { "id": "numbness", "textEn": "Do you feel numbness or tingling along with the pain?", "answerType": "YES_NO", "priority": 3 },
+    { "id": "pain_duration_days", "textEn": "How many days have you had this pain?", "answerType": "NUMBER", "priority": 3 },
+    { "id": "improves_with_rest", "textEn": "Does it get better when you rest or stop working?", "answerType": "YES_NO", "priority": 3 }
+  ]
+}

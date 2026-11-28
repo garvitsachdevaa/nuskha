@@ -1,0 +1,13 @@
+{
+  "version": "0.2-demo-NOT-clinically-validated",
+  "category": "EYE",
+  "questions": [
+    { "id": "eye_side", "textEn": "Is the problem in one eye or both eyes?", "answerType": "CHOICE", "choices": ["left eye", "right eye", "both eyes"], "priority": 1 },
+    { "id": "eye_redness", "textEn": "Is the eye red?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "eye_discharge", "textEn": "Is there any discharge or crust from the eye?", "answerType": "YES_NO", "priority": 2 },
+    { "id": "eye_pain", "textEn": "Does the eye hurt?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "vision_loss", "textEn": "Can you see as clearly as before?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "eye_injury", "textEn": "Did something go into your eye or hit your eye?", "answerType": "YES_NO", "priority": 1 },
+    { "id": "contact_similar_eye", "textEn": "Is anyone else at home having red eyes?", "answerType": "YES_NO", "priority": 3 }
+  ]
+}
