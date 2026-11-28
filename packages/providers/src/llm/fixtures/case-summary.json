@@ -1,0 +1,39 @@
+{
+  "oneLine": "45M, chest burning 3 days, worse after food, occasional antacid use; no red flags.",
+  "highlights": [
+    {
+      "severity": "IMPORTANT",
+      "text": "Takes antacids occasionally",
+      "citations": [
+        {
+          "kind": "history",
+          "ref": "mock-history-1",
+          "label": "History recorded 2025-08-01"
+        }
+      ]
+    }
+  ],
+  "sections": {
+    "symptoms": [
+      {
+        "text": "Chest burning for 3 days",
+        "citations": [
+          {
+            "kind": "patient_statement",
+            "ref": "mock-utterance-1",
+            "label": "Patient said at 10:42"
+          }
+        ]
+      }
+    ],
+    "history": [],
+    "medicines": [],
+    "allergies": [],
+    "vitals": [],
+    "reports": []
+  },
+  "specialty": {
+    "name": "General Medicine",
+    "confidence": 0.7
+  }
+}

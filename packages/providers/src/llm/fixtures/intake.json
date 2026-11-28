@@ -1,0 +1,14 @@
+{
+  "symptoms": [
+    {
+      "name": "chest burning",
+      "site": "chest",
+      "duration": "3 days",
+      "severity": "moderate",
+      "onset": "gradual",
+      "pattern": "worse after food"
+    }
+  ],
+  "associated": [],
+  "negatives": []
+}

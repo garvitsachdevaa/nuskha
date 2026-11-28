@@ -1,0 +1,25 @@
+{
+  "provisionalDiagnosis": "Acid reflux (provisional)",
+  "items": [
+    {
+      "medicineGeneric": "Pantoprazole",
+      "medicineBrand": "Pan",
+      "strength": "40 mg",
+      "form": "tablet",
+      "dose": "1 tablet",
+      "frequency": "1-0-0",
+      "timing": "BEFORE_FOOD",
+      "durationDays": 14,
+      "instructionsEn": "Take 30 minutes before breakfast",
+      "allowedAlternatives": ["Pantocid"],
+      "unclear": false
+    }
+  ],
+  "adviceEn": "Avoid spicy and oily food. Do not lie down right after meals.",
+  "followUpDays": 14,
+  "dangerSigns": [
+    "Chest pain spreading to arm or jaw",
+    "Sweating or breathlessness",
+    "Black stools or vomiting blood"
+  ]
+}

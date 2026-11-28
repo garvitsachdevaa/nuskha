@@ -1,0 +1,12 @@
+{
+  "docType": "LAB",
+  "date": "2025-11-02",
+  "findings": ["Lipid profile"],
+  "abnormal": [
+    "LDL 162 mg/dL (high)",
+    "Total cholesterol 228 mg/dL (high)",
+    "Triglycerides 175 mg/dL (high)"
+  ],
+  "medicines": [],
+  "unreadable": false
+}

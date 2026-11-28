@@ -1,0 +1,11 @@
+{
+  "advicePatient": "[mock] Avoid spicy and oily food.",
+  "items": [],
+  "dangerSignsPatient": ["[mock] Chest pain spreading to arm or jaw"],
+  "callSegments": [
+    {
+      "id": "closing",
+      "text": "[mock] Thank you."
+    }
+  ]
+}
