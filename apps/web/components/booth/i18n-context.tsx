@@ -1,0 +1,97 @@
+'use client';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { LangCode } from '@nuskha/contracts';
+import { EN_MESSAGES as en } from '@nuskha/i18n';
+import { fetchJson } from '@/lib/fetchJson';
+
+export type StringTree = typeof en;
+type ResolvedTree = StringTree & { _source?: 'static' | 'translated' | 'fallback-en' };
+
+type Ctx = {
+  tree: ResolvedTree;
+  lang: LangCode;
+  loading: boolean;
+  source: 'static' | 'translated' | 'fallback-en' | 'loading';
+  t: (path: string, vars?: Record<string, string | number>) => string;
+};
+
+const defaultCtx: Ctx = {
+  tree: en as ResolvedTree,
+  lang: 'en-IN',
+  loading: false,
+  source: 'static',
+  t: (p) => p,
+};
+
+const I18nContext = createContext<Ctx>(defaultCtx);
+
+function pick(tree: StringTree, path: string, vars: Record<string, string | number> = {}): string {
+  let cur: unknown = tree;
+  for (const part of path.split('.')) {
+    if (cur && typeof cur === 'object' && part in (cur as Record<string, unknown>)) {
+      cur = (cur as Record<string, unknown>)[part];
+    } else return path;
+  }
+  if (typeof cur !== 'string') return path;
+  return cur.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
+}
+
+/**
+ * Wrap any screen that shows text in the patient's language. Fetches the resolved
+ * string tree from GET /api/booth/i18n/[lang] on mount; falls back to the English
+ * tree on error (so the kiosk keeps working with no translate key).
+ */
+export function BoothI18nProvider({
+  lang,
+  children,
+}: {
+  lang: LangCode;
+  children: ReactNode;
+}) {
+  const [tree, setTree] = useState<ResolvedTree>(en as ResolvedTree);
+  const [loading, setLoading] = useState(true);
+  const [source, setSource] = useState<Ctx['source']>('loading');
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setSource('loading');
+    void fetchJson<ResolvedTree>(`/api/booth/i18n/${lang}`).then((r) => {
+      if (cancelled) return;
+      setLoading(false);
+      if (r.ok) {
+        setTree(r.data);
+        setSource(r.data._source ?? 'static');
+      } else {
+        // Zero-key or network trouble: stick with the English tree.
+        setTree(en as ResolvedTree);
+        setSource('fallback-en');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lang]);
+
+  const value = useMemo<Ctx>(
+    () => ({
+      tree,
+      lang,
+      loading,
+      source,
+      t: (path, vars) => pick(tree, path, vars),
+    }),
+    [tree, lang, loading, source],
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useBoothI18n() {
+  return useContext(I18nContext);
+}
+
+export function useBoothText(path: string, vars?: Record<string, string | number>): string {
+  const ctx = useContext(I18nContext);
+  return ctx.t(path, vars);
+}

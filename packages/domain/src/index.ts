@@ -99,3 +99,10 @@ export {
   type RecordConsentInput,
   type ConsentSubject,
 } from './consent';
+export {
+  resolveBoothStrings,
+  resolveConsentText,
+  pickFromTree,
+  type ResolvedTree,
+  type StringTree,
+} from './i18n-resolve';
