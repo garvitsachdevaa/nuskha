@@ -209,6 +209,12 @@ importers:
 
   packages/domain:
     dependencies:
+      '@nuskha/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@nuskha/clinical':
+        specifier: workspace:*
+        version: link:../clinical
       '@nuskha/contracts':
         specifier: workspace:*
         version: link:../contracts

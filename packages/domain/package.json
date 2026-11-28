@@ -12,6 +12,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@nuskha/agents": "workspace:*",
+    "@nuskha/clinical": "workspace:*",
     "@nuskha/contracts": "workspace:*",
     "@nuskha/db": "workspace:*",
     "@nuskha/i18n": "workspace:*",
