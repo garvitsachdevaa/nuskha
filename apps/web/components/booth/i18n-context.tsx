@@ -25,15 +25,25 @@ const defaultCtx: Ctx = {
 
 const I18nContext = createContext<Ctx>(defaultCtx);
 
-function pick(tree: StringTree, path: string, vars: Record<string, string | number> = {}): string {
+function dig(tree: unknown, path: string): string | null {
   let cur: unknown = tree;
   for (const part of path.split('.')) {
     if (cur && typeof cur === 'object' && part in (cur as Record<string, unknown>)) {
       cur = (cur as Record<string, unknown>)[part];
-    } else return path;
+    } else return null;
   }
-  if (typeof cur !== 'string') return path;
-  return cur.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
+  return typeof cur === 'string' ? cur : null;
+}
+
+/** Patient-language string; falls back to English per key (draft languages lack newer keys), never the raw key. */
+function pick(tree: StringTree, path: string, vars: Record<string, string | number> = {}): string {
+  const raw = dig(tree, path) ?? dig(en, path) ?? path;
+  return raw.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
+}
+
+/** True when the key exists in the patient's language (not an English fallback). */
+export function hasOwnString(tree: StringTree, path: string): boolean {
+  return dig(tree, path) !== null;
 }
 
 /**

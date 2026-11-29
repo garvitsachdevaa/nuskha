@@ -1,6 +1,8 @@
-// apps/web/app/booth/page.tsx — OWNER: Dev
-import Link from 'next/link';
+// apps/web/app/booth/page.tsx: booth start screen (operator).
 import { redirect } from 'next/navigation';
+import { prisma } from '@nuskha/db';
+import { Callout } from '@/components/shared/status';
+import { Wordmark } from '@/components/shared/Wordmark';
 import { getSession } from '@/lib/auth';
 import { BoothHome } from './BoothHome';
 
@@ -13,14 +15,14 @@ export default async function BoothPage() {
   }
   if (!session.boothId) {
     return (
-      <main className="mx-auto max-w-xl p-10">
-        <h1 className="text-3xl font-bold">No booth linked to your account</h1>
-        <p className="mt-4 text-neutral-600">
-          Ask the admin to set <code>User.boothId</code> for your operator account.
-        </p>
-        <Link href="/" className="mt-6 inline-block text-blue-600 underline">← Home</Link>
+      <main className="mx-auto flex max-w-xl flex-col gap-6 p-10">
+        <Wordmark />
+        <Callout tone="warning" title="No booth linked to this account">
+          Ask the administrator to link your operator account to a booth (User.boothId).
+        </Callout>
       </main>
     );
   }
-  return <BoothHome />;
+  const booth = await prisma.booth.findUnique({ where: { id: session.boothId }, select: { name: true } });
+  return <BoothHome boothName={booth?.name ?? 'Health booth'} />;
 }

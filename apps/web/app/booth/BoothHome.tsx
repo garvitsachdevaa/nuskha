@@ -1,63 +1,92 @@
 'use client';
-import Link from 'next/link';
+// Booth start screen (operator-facing, English): booth identity, one big Start, and readiness checks.
 import { useEffect, useState } from 'react';
+import { CircleCheck, Database, Mic, Play, TriangleAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { StatusPill } from '@/components/shared/status';
+import { Wordmark } from '@/components/shared/Wordmark';
 import { createSession, fetchStatus, hasSpeechKey, type BoothStatus } from '@/components/booth/api';
-import { BigButton } from '@/components/booth/ui';
 
-export function BoothHome() {
-  const [status, setStatus] = useState<BoothStatus | null>(null);
+export function BoothHome({ boothName }: { boothName: string }) {
+  const [status, setStatus] = useState<BoothStatus | null | 'error'>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void fetchStatus().then((r) => r.ok && setStatus(r.data));
+    void fetchStatus().then((r) => setStatus(r.ok ? r.data : 'error'));
   }, []);
 
   async function start() {
     setBusy(true);
     setError(null);
     const r = await createSession();
-    setBusy(false);
     if (!r.ok) {
-      setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-      return;
+      setBusy(false);
+      return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
     }
     window.location.href = `/booth/session/${r.data.id}`;
   }
 
-  const speechReady = status ? hasSpeechKey(status) : false;
+  const s = status && status !== 'error' ? status : null;
+  const voice = s ? hasSpeechKey(s) : false;
 
   return (
-    <main className="mx-auto flex min-h-[80vh] w-full max-w-3xl flex-col items-center justify-center gap-10 p-10 text-center">
-      <h1 className="text-5xl font-extrabold">Nuskha Booth</h1>
-      <BigButton onClick={start} disabled={busy} variant="primary" className="w-full max-w-xl">
-        {busy ? 'Starting…' : '🧑‍⚕️ Start new patient'}
-      </BigButton>
-
-      {status ? (
-        <section className="w-full max-w-xl space-y-2 rounded-2xl border border-neutral-200 bg-white p-6 text-left">
-          <h2 className="font-semibold">Booth status</h2>
-          <p>
-            Database:{' '}
-            <span
-              className={
-                status.database === 'connected' ? 'text-emerald-600' : 'text-red-600'
-              }
-            >
-              {status.database}
-            </span>
-          </p>
-          <p>
-            Voice:{' '}
-            <span className={speechReady ? 'text-emerald-600' : 'text-amber-600'}>
-              {speechReady ? 'ready' : 'key not set — operator typing mode'}
-            </span>
-          </p>
+    <div data-density="kiosk" className="flex min-h-dvh flex-col bg-background">
+      <header className="flex h-[72px] items-center border-b border-border bg-card px-6">
+        <Wordmark subline="department" />
+      </header>
+      <main className="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
+        <div className="flex flex-col gap-2">
+          <p className="text-title text-secondary-foreground">Health booth</p>
+          <h1 className="text-display font-semibold">{boothName}</h1>
+        </div>
+        <Button size="kiosk" className="w-full max-w-xl" onClick={() => void start()} loading={busy}>
+          <Play aria-hidden className="fill-current" />
+          Start new patient
+        </Button>
+        <section className="flex w-full max-w-xl flex-col gap-3 rounded-xl border border-border bg-card p-5 text-start text-body">
+          <h2 className="text-title font-semibold">Booth readiness</h2>
+          {status === null ? (
+            <p className="text-muted-foreground">Checking…</p>
+          ) : status === 'error' ? (
+            <StatusPill tone="priority" icon={TriangleAlert}>
+              Status unavailable: check the network
+            </StatusPill>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              <li className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2">
+                  <Database aria-hidden className="size-5 text-secondary-foreground" /> Database
+                </span>
+                {s?.database === 'connected' ? (
+                  <StatusPill tone="success" icon={CircleCheck}>
+                    Connected
+                  </StatusPill>
+                ) : (
+                  <StatusPill tone="emergency" icon={TriangleAlert}>
+                    Not connected
+                  </StatusPill>
+                )}
+              </li>
+              <li className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2">
+                  <Mic aria-hidden className="size-5 text-secondary-foreground" /> Voice
+                </span>
+                {voice ? (
+                  <StatusPill tone="success" icon={CircleCheck}>
+                    Ready
+                  </StatusPill>
+                ) : (
+                  <StatusPill tone="priority" icon={TriangleAlert}>
+                    Key not set: operator types answers
+                  </StatusPill>
+                )}
+              </li>
+            </ul>
+          )}
         </section>
-      ) : null}
-
-      {error ? <p className="text-red-600">{error}</p> : null}
-      <Link href="/" className="text-sm text-neutral-500 underline">← Home</Link>
-    </main>
+        {error && <p className="text-body text-emergency">{error}</p>}
+      </main>
+    </div>
   );
 }

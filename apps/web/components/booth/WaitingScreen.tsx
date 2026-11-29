@@ -1,122 +1,130 @@
 'use client';
+// Waiting for the doctor: a calm full card (localised, spoken), ETA in minutes, and a doctor question
+// takes over the screen with a tap-to-talk VoiceOrb and a "sent" confirmation.
 import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Stethoscope } from 'lucide-react';
 import { ROOMS } from '@nuskha/contracts';
 import { useRealtime } from '@/components/useRealtime';
+import { ErrorState } from '@/components/shared/states';
 import { postAnswer, submitCase } from './api';
-import { playAudio } from './audio';
-import { usePushToTalk } from './usePushToTalk';
-import { useBoothText } from './i18n-context';
-import { BigButton, BilingualPrompt } from './ui';
+import { useBoothI18n } from './i18n-context';
+import { useKiosk, useSpeakOnce } from './kiosk/KioskContext';
+import { Prompt } from './kiosk/parts';
+import { VoiceOrb } from './kiosk/VoiceOrb';
 
 type DoctorQ = { qaId: string; text: string; audioUrl: string };
 
-/**
- * Waiting for the doctor. Submits the case on mount (only once), then listens on the
- * booth realtime room for `booth:wait_estimate`, `doctor:question`, and `rx:ready`.
- */
-export function WaitingScreen({
-  sessionId,
-  onRxReady,
-  state,
-}: {
-  sessionId: string;
-  state: string;
-  onRxReady: () => void;
-}) {
+export function WaitingScreen({ sessionId, state, onRxReady }: { sessionId: string; state: string; onRxReady: () => void }) {
+  const { t } = useBoothI18n();
+  const { playUrl, setOperatorNote } = useKiosk();
   const [eta, setEta] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState(state !== 'CASE_SUBMITTED');
   const [question, setQuestion] = useState<DoctorQ | null>(null);
-  const submittingRef = useRef(false);
+  const [answer, setAnswer] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [attempt, setAttempt] = useState(0);
+  const submitting = useRef(false);
 
-  const pleaseWait = useBoothText('booth.pleaseWait');
-  const listening = useBoothText('booth.listening');
-  const pressAndSpeak = useBoothText('booth.pressAndSpeak');
+  useSpeakOnce(question ? null : `${t('booth.waiting.title')} ${t('booth.waiting.stay')}`, submitted);
 
-  // Submit once when first mounted in CASE_SUBMITTED state.
   useEffect(() => {
-    if (state !== 'CASE_SUBMITTED' || submittingRef.current) return;
-    submittingRef.current = true;
+    if (state !== 'CASE_SUBMITTED' || submitting.current) return;
+    submitting.current = true;
     void submitCase(sessionId).then((r) => {
-      if (!r.ok) {
-        setSubmitError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-      } else {
-        setSubmitted(true);
-        setEta(r.data.etaMinutes);
-      }
+      submitting.current = false;
+      if (!r.ok) return setSubmitError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
+      setSubmitError(null);
+      setSubmitted(true);
+      setEta(r.data.etaMinutes);
+      setOperatorNote(`Case sent: ${r.data.urgency.toLowerCase()} · ${r.data.specialty}`);
     });
-  }, [sessionId, state]);
+  }, [sessionId, state, attempt, setOperatorNote]);
 
   useRealtime(ROOMS.booth(sessionId), {
     'booth:wait_estimate': (p: { minutes: number }) => setEta(p.minutes),
     'doctor:question': async (p: DoctorQ) => {
+      setAnswer('idle');
       setQuestion(p);
-      if (p.audioUrl) await playAudio(p.audioUrl);
+      if (p.audioUrl) await playUrl(p.audioUrl);
     },
     'rx:ready': (p: { prescriptionId: string; printUrl: string }) => {
-      window.open(p.printUrl, '_blank', 'noopener');
+      printInBackground(p.printUrl, () => setOperatorNote(`Printing failed. Open ${p.printUrl} to print.`));
       onRxReady();
     },
   });
 
-  const ptt = usePushToTalk({
-    onAudio: async (blob) => {
-      if (!question) return;
-      const r = await postAnswer(sessionId, question.qaId, blob);
-      if (r.ok) setQuestion(null);
-    },
-  });
+  async function sendAnswer(blob: Blob) {
+    if (!question) return;
+    setAnswer('sending');
+    const r = await postAnswer(sessionId, question.qaId, blob);
+    if (r.ok) {
+      setAnswer('sent');
+      setQuestion(null);
+    } else {
+      setAnswer('idle');
+      setOperatorNote(`Answer upload failed: ${'keyNotSet' in r ? `key not set ${r.keyNotSet.key}` : r.error}. Ask the patient to answer again.`);
+    }
+  }
 
   if (submitError) {
     return (
-      <main className="mx-auto flex min-h-[80vh] w-full max-w-xl flex-col items-center justify-center gap-6 p-10 text-center">
-        <p className="text-2xl text-red-600">Submit failed: {submitError}</p>
-        <p className="text-neutral-500">Ask the operator to retry.</p>
-      </main>
-    );
-  }
-
-  if (!submitted) {
-    return (
-      <main className="mx-auto flex min-h-[80vh] max-w-xl items-center justify-center p-10 text-center">
-        <p className="text-neutral-500">{pleaseWait}</p>
-      </main>
+      <ErrorState
+        className="w-full max-w-2xl"
+        title={t('booth.error')}
+        body={<span lang="en">Submitting the case failed: {submitError}</span>}
+        retryLabel="Retry"
+        onRetry={() => {
+          setSubmitError(null);
+          setAttempt((a) => a + 1);
+        }}
+      />
     );
   }
 
   if (question) {
     return (
-      <main className="mx-auto flex min-h-[80vh] w-full max-w-3xl flex-col items-center justify-center gap-6 p-6">
-        <p className="text-sm uppercase tracking-widest text-neutral-500">Doctor is asking:</p>
-        <BilingualPrompt primary={question.text} />
-        <button
-          type="button"
-          onMouseDown={ptt.start}
-          onMouseUp={ptt.stop}
-          onTouchStart={(e) => { e.preventDefault(); ptt.start(); }}
-          onTouchEnd={(e) => { e.preventDefault(); ptt.stop(); }}
-          className={`h-44 w-44 rounded-full border-8 text-2xl font-bold shadow-xl focus:outline-none focus:ring-8 ${
-            ptt.status === 'recording'
-              ? 'bg-red-600 border-red-200 text-white animate-pulse'
-              : 'bg-blue-600 border-blue-200 text-white hover:bg-blue-700'
-          }`}
-        >
-          🎤
-        </button>
-        <p className="text-xl text-neutral-700">
-          {ptt.status === 'recording' ? listening : pressAndSpeak}
-        </p>
-      </main>
+      <div className="flex w-full max-w-4xl flex-col items-center gap-8">
+        <span className="inline-flex items-center gap-2 text-title font-semibold text-secondary-foreground">
+          <Stethoscope aria-hidden className="size-6" />
+          {t('booth.waiting.doctorAsking')}
+        </span>
+        <Prompt text={question.text} />
+        <VoiceOrb onAudio={(b) => void sendAnswer(b)} busy={answer === 'sending'} />
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-[80vh] w-full max-w-xl flex-col items-center justify-center gap-6 p-10 text-center">
-      <div className="h-24 w-24 animate-spin rounded-full border-8 border-blue-200 border-t-blue-600" />
-      <h2 className="text-4xl font-bold">
-        {eta !== null ? `Doctor will respond in ~${eta} minutes` : 'Waiting for the doctor…'}
-      </h2>
-      <p className="text-neutral-500">Please stay seated. We&apos;ll play any questions here.</p>
-    </main>
+    <div className="flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-6 text-center">
+      <div className="flex size-28 items-center justify-center rounded-full bg-primary-subtle">
+        <Stethoscope aria-hidden className="size-14 text-primary" strokeWidth={1.5} />
+      </div>
+      <h1 className="text-prompt font-semibold">{t('booth.waiting.title')}</h1>
+      {eta !== null && <p className="text-h2 font-semibold text-link">{t('booth.waiting.eta', { n: eta })}</p>}
+      <p className="text-h3 text-secondary-foreground">{t('booth.waiting.stay')}</p>
+      {answer === 'sent' && (
+        <p role="status" className="inline-flex items-center gap-2 rounded-full bg-success-bg px-4 py-2 text-title text-success">
+          <CheckCircle2 aria-hidden className="size-5" />
+          {t('booth.waiting.sent')}
+        </p>
+      )}
+    </div>
   );
+}
+
+/** Print the prescription without opening a new tab on the kiosk (hidden iframe; its page auto-prints). */
+function printInBackground(url: string, onFail: () => void) {
+  try {
+    const f = document.createElement('iframe');
+    f.style.position = 'fixed';
+    f.style.width = '0';
+    f.style.height = '0';
+    f.style.border = '0';
+    f.src = url;
+    f.onerror = onFail;
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 120_000);
+  } catch {
+    onFail();
+  }
 }

@@ -1,125 +1,164 @@
 'use client';
+// Vitals: two panels. Patient side is calm (spoken explanation); operator side (English) is the form:
+// unit inside each field, normal range as a hint, out-of-range highlight, "Unavailable" per field,
+// read-from-device, and Skip with a required reason. No placeholder numbers (they look like readings).
 import { useState } from 'react';
+import { Cpu, HeartPulse } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { Callout } from '@/components/shared/status';
+import { cn } from '@/lib/cn';
 import { postVitals, readDevice, type VitalsPayload } from './api';
-import { playAudio } from './audio';
-import { useBoothText } from './i18n-context';
-import { BigButton, BilingualPrompt } from './ui';
+import { useBoothI18n } from './i18n-context';
+import { useKiosk, useSpeakOnce } from './kiosk/KioskContext';
 
 type Field = keyof Omit<VitalsPayload, 'source'>;
-
-const FIELDS: { key: Field; label: string; unit: string; placeholder: string; step?: number }[] = [
-  { key: 'bpSys', label: 'BP (systolic)', unit: 'mmHg', placeholder: '120' },
-  { key: 'bpDia', label: 'BP (diastolic)', unit: 'mmHg', placeholder: '80' },
-  { key: 'pulse', label: 'Pulse', unit: 'bpm', placeholder: '72' },
-  { key: 'spo2', label: 'SpO₂', unit: '%', placeholder: '98' },
-  { key: 'tempC', label: 'Temperature', unit: '°C', placeholder: '36.8', step: 0.1 },
-  { key: 'weightKg', label: 'Weight', unit: 'kg', placeholder: '60', step: 0.1 },
+const FIELDS: { key: Field; label: string; unit: string; normal: string; min: number; max: number; step?: number }[] = [
+  { key: 'bpSys', label: 'BP systolic', unit: 'mmHg', normal: '90–139', min: 60, max: 260 },
+  { key: 'bpDia', label: 'BP diastolic', unit: 'mmHg', normal: '60–89', min: 30, max: 160 },
+  { key: 'pulse', label: 'Pulse', unit: 'bpm', normal: '60–100', min: 30, max: 220 },
+  { key: 'spo2', label: 'SpO₂', unit: '%', normal: '95–100', min: 50, max: 100 },
+  { key: 'tempC', label: 'Temperature', unit: '°C', normal: '36.1–37.2', min: 32, max: 43, step: 0.1 },
+  { key: 'weightKg', label: 'Weight', unit: 'kg', normal: '', min: 1, max: 300, step: 0.1 },
 ];
+const OUTSIDE_NORMAL: Partial<Record<Field, (v: number) => boolean>> = {
+  bpSys: (v) => v >= 140 || v < 90,
+  bpDia: (v) => v >= 90 || v < 60,
+  pulse: (v) => v > 100 || v < 60,
+  spo2: (v) => v < 95,
+  tempC: (v) => v >= 37.8 || v < 35.5,
+};
 
-export function VitalsScreen({
-  sessionId,
-  onDone,
-  onEmergency,
-}: {
-  sessionId: string;
-  onDone: () => void;
-  onEmergency: () => void;
-}) {
-  const [values, setValues] = useState<VitalsPayload>({});
+export function VitalsScreen({ sessionId, onDone, onEmergency }: { sessionId: string; onDone: () => void; onEmergency: () => void }) {
+  const { t } = useBoothI18n();
+  const { playUrl } = useKiosk();
+  const [raw, setRaw] = useState<Partial<Record<Field, string>>>({});
+  const [unavailable, setUnavailable] = useState<Partial<Record<Field, boolean>>>({});
+  const [fromDevice, setFromDevice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reasons, setReasons] = useState<string[] | null>(null);
+  useSpeakOnce(t('booth.vitalsTransition'));
 
-  const pleaseWait = useBoothText('booth.pleaseWait');
-
-  async function readFromDevice() {
-    setBusy(true);
-    setError(null);
-    const r = await readDevice(sessionId);
-    setBusy(false);
-    if (!r.ok) {
-      setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-      return;
-    }
-    setValues({ ...r.data.reading, source: 'DEVICE' });
+  const values: VitalsPayload = {};
+  for (const f of FIELDS) {
+    const v = raw[f.key];
+    if (!unavailable[f.key] && v && Number.isFinite(Number(v))) values[f.key] = Number(v);
   }
+  const hasSomething = Object.keys(values).length > 0;
 
-  async function save() {
+  async function submit(body: VitalsPayload & { skipReason?: string }) {
     setBusy(true);
     setError(null);
     setReasons(null);
-    const r = await postVitals(sessionId, values);
+    const r = await postVitals(sessionId, body as VitalsPayload);
     setBusy(false);
     if (!r.ok) {
-      if ('keyNotSet' in r) {
-        setError(`Key not set: ${r.keyNotSet.key}`);
-      } else if (r.status === 400 && Array.isArray((r.body as { reasons?: string[] })?.reasons)) {
-        setReasons(((r.body as { reasons?: string[] }).reasons ?? []).slice(0, 10));
-      } else {
-        setError(r.error);
-      }
-      return;
+      if ('keyNotSet' in r) return setError(`Key not set: ${r.keyNotSet.key}`);
+      const rs = (r.body as { reasons?: string[] } | undefined)?.reasons;
+      if (r.status === 400 && Array.isArray(rs)) return setReasons(rs);
+      return setError(r.error);
     }
-    if (r.data.emergency) {
-      onEmergency();
-      return;
-    }
-    if (r.data.replyAudioUrl) await playAudio(r.data.replyAudioUrl);
+    if (r.data.emergency) return onEmergency();
+    if (r.data.replyAudioUrl) await playUrl(r.data.replyAudioUrl);
     onDone();
   }
 
-  function set(key: Field, raw: string) {
-    const v = raw.trim();
-    setValues((prev) => {
-      const next = { ...prev };
-      if (v === '') {
-        delete next[key];
-      } else {
-        const parsed = Number(v);
-        if (Number.isFinite(parsed)) next[key] = parsed;
-      }
-      return next;
-    });
+  async function device() {
+    setBusy(true);
+    const r = await readDevice(sessionId);
+    setBusy(false);
+    if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
+    const next: Partial<Record<Field, string>> = {};
+    for (const f of FIELDS) if (r.data.reading[f.key] !== undefined) next[f.key] = String(r.data.reading[f.key]);
+    setRaw(next);
+    setFromDevice(true);
   }
 
-  const hasSomething = Object.keys(values).some((k) => k !== 'source');
-
   return (
-    <main className="mx-auto flex min-h-[80vh] w-full max-w-3xl flex-col gap-6 p-6">
-      <BilingualPrompt primary="Vitals" english="Operator: measure and type in each reading" />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {FIELDS.map((f) => (
-          <label key={f.key} className="flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-4">
-            <span className="text-lg font-semibold">
-              {f.label} <span className="text-neutral-500">({f.unit})</span>
-            </span>
-            <input
-              type="number"
-              inputMode="decimal"
-              step={f.step ?? 1}
-              placeholder={f.placeholder}
-              value={values[f.key] ?? ''}
-              onChange={(e) => set(f.key, e.target.value)}
-              className="rounded-lg border border-neutral-300 px-4 py-3 text-3xl tabular-nums"
-            />
-          </label>
-        ))}
-      </div>
-      {reasons ? (
-        <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-900">
-          <p className="font-semibold">Please re-measure:</p>
-          <ul className="list-disc pl-6">{reasons.map((x) => <li key={x}>{x}</li>)}</ul>
+    <div className="grid w-full max-w-6xl flex-1 grid-cols-1 gap-6 lg:grid-cols-[2fr_3fr]">
+      <section className="flex flex-col items-center justify-center gap-4 rounded-xl border border-border bg-card p-8 text-center">
+        <HeartPulse aria-hidden className="size-20 text-primary" strokeWidth={1.5} />
+        <h1 className="text-h1 font-semibold">{t('booth.vitalsTitle')}</h1>
+        <p className="text-h3">{t('booth.vitalsTransition')}</p>
+      </section>
+
+      <section lang="en" dir="ltr" className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5" data-density="comfortable">
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-title font-semibold">Operator: enter readings</h2>
+          <div className="flex items-center gap-2">
+            {fromDevice && (
+              <Badge tone="info">
+                <Cpu aria-hidden /> From device
+              </Badge>
+            )}
+            <Button variant="secondary" onClick={() => void device()} disabled={busy}>
+              <Cpu aria-hidden /> Read from device
+            </Button>
+          </div>
+        </header>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {FIELDS.map((f) => {
+            const v = raw[f.key] ?? '';
+            const n = Number(v);
+            const off = !unavailable[f.key] && v !== '' && Number.isFinite(n) && (n < f.min || n > f.max || OUTSIDE_NORMAL[f.key]?.(n));
+            return (
+              <div key={f.key} className={cn('flex flex-col gap-1 rounded-lg border p-3', off ? 'border-priority-border bg-priority-bg' : 'border-border')}>
+                <label htmlFor={`v-${f.key}`} className="text-small font-semibold">
+                  {f.label}
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id={`v-${f.key}`}
+                    type="number"
+                    inputMode="decimal"
+                    step={f.step ?? 1}
+                    disabled={unavailable[f.key]}
+                    value={v}
+                    onChange={(e) => {
+                      setFromDevice(false);
+                      setRaw((r) => ({ ...r, [f.key]: e.target.value }));
+                    }}
+                    className="h-12 w-full min-w-0 rounded-md border border-input bg-card px-3 text-h3 tabular-nums disabled:opacity-40"
+                  />
+                  <span className="w-14 shrink-0 text-small text-muted-foreground">{f.unit}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-caption text-muted-foreground">
+                  <span>{f.normal ? `Normal ${f.normal}` : ' '}</span>
+                  <label className="flex items-center gap-1.5">
+                    <input type="checkbox" checked={!!unavailable[f.key]} onChange={(e) => setUnavailable((u) => ({ ...u, [f.key]: e.target.checked }))} />
+                    Unavailable
+                  </label>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      ) : null}
-      {error ? <p className="text-red-600">{error}</p> : null}
-      <div className="flex flex-wrap gap-3">
-        <BigButton onClick={readFromDevice} disabled={busy} variant="ghost">
-          🩺 Read from device
-        </BigButton>
-        <BigButton onClick={save} disabled={busy || !hasSomething} variant="primary">
-          {busy ? pleaseWait : 'Save & continue →'}
-        </BigButton>
-      </div>
-    </main>
+        {reasons && (
+          <Callout tone="warning" title="Please re-measure">
+            {reasons.join(' · ')}
+          </Callout>
+        )}
+        {error && <p className="text-small text-emergency">{error}</p>}
+        <div className="mt-auto flex flex-wrap justify-end gap-2">
+          <ConfirmDialog
+            trigger={
+              <Button variant="ghost" disabled={busy}>
+                Skip vitals
+              </Button>
+            }
+            title="Continue without vitals?"
+            body="The doctor will see that vitals were not taken, and why."
+            confirmLabel="Skip vitals"
+            requireReason={{ label: 'Reason', placeholder: 'e.g. no BP machine today' }}
+            onConfirm={(reason) => submit({ skipReason: reason })}
+          />
+          <Button size="lg" onClick={() => void submit({ ...values, source: fromDevice ? 'DEVICE' : 'MANUAL' })} disabled={!hasSomething} loading={busy}>
+            Save and continue
+          </Button>
+        </div>
+      </section>
+    </div>
   );
 }

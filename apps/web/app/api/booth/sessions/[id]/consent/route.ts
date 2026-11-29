@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CONSENT_TYPES } from '@nuskha/i18n';
 import { hasConsent, recordConsent } from '@nuskha/domain';
 import { withKeyHandling } from '@/lib/api';
+import { consentTextVersion } from '@/lib/consent-version';
 import { guard, transition } from '../_shared';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 const Body = z.object({
   type: z.enum(CONSENT_TYPES),
   granted: z.boolean(),
-  capturedVia: z.enum(['VOICE', 'BUTTON', 'THUMB']),
+  capturedVia: z.enum(['VOICE', 'BUTTON', 'THUMB', 'OPERATOR_ASSISTED']),
 });
 
 export const POST = withKeyHandling(
@@ -28,7 +29,7 @@ export const POST = withKeyHandling(
       type,
       granted,
       language: g.session.language ?? 'en-IN',
-      textVersion: 'v1',
+      textVersion: consentTextVersion(g.session.language ?? 'en-IN'),
       capturedVia,
     });
 

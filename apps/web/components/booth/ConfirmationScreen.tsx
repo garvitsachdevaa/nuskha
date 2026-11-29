@@ -1,157 +1,116 @@
 'use client';
+// Read-back before sending to the doctor (R6): one line at a time, auto-played, with progress dots.
+// "Change" re-records the line with a tap-to-talk VoiceOrb; Back returns to the previous line.
 import { useEffect, useState } from 'react';
-import {
-  confirmAll,
-  fetchConfirmation,
-  postConfirmationVoice,
-  type ConfirmationLine,
-} from './api';
-import { playAudio } from './audio';
-import { usePushToTalk } from './usePushToTalk';
-import { useBoothText } from './i18n-context';
-import { BigButton, BilingualPrompt } from './ui';
+import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { SkeletonRows } from '@/components/shared/states';
+import { confirmAll, fetchConfirmation, postConfirmationVoice, type ConfirmationLine } from './api';
+import { useBoothI18n } from './i18n-context';
+import { useBack, useKiosk } from './kiosk/KioskContext';
+import { OperatorError, ReadBackCard } from './kiosk/parts';
+import { VoiceOrb } from './kiosk/VoiceOrb';
 
-export function ConfirmationScreen({
-  sessionId,
-  onConfirmed,
-}: {
-  sessionId: string;
-  onConfirmed: () => void;
-}) {
+export function ConfirmationScreen({ sessionId, onConfirmed }: { sessionId: string; onConfirmed: () => void }) {
+  const { t } = useBoothI18n();
+  const { playUrl, speak } = useKiosk();
   const [lines, setLines] = useState<ConfirmationLine[] | null>(null);
   const [idx, setIdx] = useState(0);
-  const [busy, setBusy] = useState(true); // loading lines on mount
+  const [busy, setBusy] = useState(true);
+  const [changing, setChanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const tapYes = useBoothText('booth.tapYes');
-  const tapNo = useBoothText('booth.tapNo');
-  const pleaseWait = useBoothText('booth.pleaseWait');
-  const listening = useBoothText('booth.listening');
-  const pressAndSpeak = useBoothText('booth.pressAndSpeak');
-
-  const current = lines?.[idx];
 
   useEffect(() => {
     let cancelled = false;
     void fetchConfirmation(sessionId).then(async (r) => {
       if (cancelled) return;
       setBusy(false);
-      if (!r.ok) {
-        setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-        return;
-      }
+      if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
       setLines(r.data.lines);
-      setIdx(0);
-      // Autoplay the first line.
-      if (r.data.lines[0]?.audioUrl) await playAudio(r.data.lines[0].audioUrl);
+      if (r.data.lines[0]?.audioUrl) await playUrl(r.data.lines[0].audioUrl);
     });
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
+  }, [sessionId, playUrl]);
 
-  async function nextLine() {
-    if (!lines) return;
-    const i = idx + 1;
-    if (i >= lines.length) {
-      // All lines accepted → confirm the whole thing.
-      setBusy(true);
-      const r = await confirmAll(sessionId);
-      setBusy(false);
-      if (!r.ok) {
-        setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-        return;
-      }
-      onConfirmed();
-      return;
-    }
+  const current = lines?.[idx];
+  const goTo = (i: number) => {
     setIdx(i);
-    if (lines[i]?.audioUrl) await playAudio(lines[i]!.audioUrl!);
+    setChanging(false);
+    setError(null);
+    const url = lines?.[i]?.audioUrl;
+    if (url) void playUrl(url);
+  };
+  useBack(lines && idx > 0 ? () => goTo(idx - 1) : changing ? () => setChanging(false) : null);
+
+  async function yes() {
+    if (!lines) return;
+    if (idx + 1 < lines.length) return goTo(idx + 1);
+    setBusy(true);
+    const r = await confirmAll(sessionId);
+    setBusy(false);
+    if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
+    onConfirmed();
   }
 
-  const ptt = usePushToTalk({
-    onAudio: async (blob) => {
-      if (!current || !lines) return;
-      setBusy(true);
-      const r = await postConfirmationVoice(sessionId, {
-        audio: blob,
-        lineId: current.id,
-        field: current.field,
-        lineEn: current.textEn,
-        valueBefore: current.textEn, // the agent sees the whole line; accepts/rejects via rationale
-      });
-      setBusy(false);
-      if (!r.ok) {
-        setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-        return;
-      }
-      if (r.data.accepted && r.data.newLineEn && r.data.newLinePatient) {
-        // Replace the current line in place; re-read; let the operator accept.
-        const copy = [...lines];
-        copy[idx] = {
-          ...current,
-          textEn: r.data.newLineEn,
-          textPatient: r.data.newLinePatient,
-          audioUrl: r.data.audioUrl ?? null,
-        };
-        setLines(copy);
-        if (r.data.audioUrl) await playAudio(r.data.audioUrl);
-      } else {
-        // Patient just denied; keep showing the current line so they can try again.
-        setError(r.data.rationale ?? 'Could not understand the correction');
-      }
-    },
-  });
-
-  if (!lines) {
-    return (
-      <main className="mx-auto flex min-h-[80vh] max-w-xl items-center justify-center p-10 text-center">
-        <p className="text-neutral-500">{pleaseWait}</p>
-      </main>
-    );
+  async function correction(blob: Blob) {
+    if (!current || !lines) return;
+    setBusy(true);
+    const r = await postConfirmationVoice(sessionId, { audio: blob, lineId: current.id, field: current.field, lineEn: current.textEn, valueBefore: current.textEn });
+    setBusy(false);
+    if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
+    if (r.data.accepted && r.data.newLineEn && r.data.newLinePatient) {
+      const copy = [...lines];
+      copy[idx] = { ...current, textEn: r.data.newLineEn, textPatient: r.data.newLinePatient, audioUrl: r.data.audioUrl ?? null };
+      setLines(copy);
+      setChanging(false);
+      if (r.data.audioUrl) await playUrl(r.data.audioUrl);
+    } else {
+      void speak(t('booth.confirm.notUnderstood'));
+      setError(r.data.rationale ?? 'Correction not understood');
+    }
   }
 
+  if (!lines) return error ? <OperatorError>{error}</OperatorError> : <SkeletonRows rows={3} className="w-full max-w-3xl" />;
   if (!current) {
     return (
-      <main className="mx-auto flex min-h-[80vh] max-w-xl items-center justify-center p-10 text-center">
-        <p className="text-neutral-500">Nothing to confirm yet.</p>
-      </main>
+      <div className="flex flex-col items-center gap-4">
+        <p lang="en" className="text-title text-secondary-foreground">
+          Nothing to read back.
+        </p>
+        <Button size="kiosk" onClick={() => void yes()} loading={busy}>
+          {t('booth.confirm.yes')}
+        </Button>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-[80vh] w-full max-w-3xl flex-col gap-6 p-6">
-      <p className="text-center text-sm text-neutral-500">
-        Line {idx + 1} / {lines.length}
-      </p>
-      <BilingualPrompt primary={current.textPatient} english={current.textEn} className="max-w-2xl" />
-
-      {error ? <p className="text-center text-red-600">{error}</p> : null}
-
-      <div className="grid grid-cols-2 gap-6">
-        <BigButton onClick={nextLine} variant="yes" disabled={busy}>
-          ✅ {tapYes}
-        </BigButton>
-        <button
-          type="button"
-          onMouseDown={ptt.start}
-          onMouseUp={ptt.stop}
-          onTouchStart={(e) => { e.preventDefault(); ptt.start(); }}
-          onTouchEnd={(e) => { e.preventDefault(); ptt.stop(); }}
-          disabled={busy}
-          className={`rounded-2xl px-8 py-6 text-3xl font-bold shadow-md focus:outline-none focus:ring-4 ${
-            ptt.status === 'recording'
-              ? 'bg-red-600 text-white animate-pulse ring-red-300'
-              : 'bg-amber-500 text-white hover:bg-amber-600 ring-amber-300'
-          }`}
-        >
-          ✏️ {ptt.status === 'recording' ? listening : tapNo}
-        </button>
-      </div>
-      {ptt.status === 'idle' ? null : (
-        <p className="text-center text-sm text-neutral-500">{pressAndSpeak}</p>
-      )}
-      {ptt.error ? <p className="text-center text-red-600">{ptt.error}</p> : null}
-    </main>
+    <div className="flex w-full flex-col items-center gap-6">
+      <ReadBackCard
+        heard={current.textPatient}
+        english={current.textEn !== current.textPatient ? current.textEn : undefined}
+        progress={{ current: idx, total: lines.length }}
+        onYes={() => void yes()}
+        onReplay={current.audioUrl ? () => void playUrl(current.audioUrl) : undefined}
+        onChange={() => {
+          setChanging(true);
+          void speak(t('booth.confirm.changePrompt'));
+        }}
+        busy={busy}
+        changeSlot={
+          changing ? (
+            <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-primary bg-primary-subtle p-3">
+              <VoiceOrb onAudio={(b) => void correction(b)} busy={busy} size="md" />
+              <Button variant="ghost" onClick={() => setChanging(false)}>
+                <X aria-hidden /> {t('booth.back')}
+              </Button>
+            </div>
+          ) : undefined
+        }
+      />
+      {error && <OperatorError>{error}</OperatorError>}
+    </div>
   );
 }

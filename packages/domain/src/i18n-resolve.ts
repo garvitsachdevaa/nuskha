@@ -135,8 +135,10 @@ export async function resolveConsentText(
   version = 'v1',
 ): Promise<string | null> {
   const tree = await resolveBoothStrings(lang);
-  const text = pickFromTree(tree, `consent.${type}.${version}`);
+  // "v1-draft" = the v1 wording in an AI-draft language (unreviewed, operator-assisted; R12).
+  const key = version.replace(/-draft$/, '');
+  const text = pickFromTree(tree, `consent.${type}.${key}`);
   // pickFromTree returns the dotted key on miss; guard that.
-  if (text === `consent.${type}.${version}`) return null;
+  if (text === `consent.${type}.${key}`) return null;
   return text;
 }

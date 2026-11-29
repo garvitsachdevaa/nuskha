@@ -116,11 +116,26 @@
       "forWhomPrompt": "Is this for you or a family member?",
       "forSelf": "For me",
       "forFamily": "For a family member",
-      "readback": "{value}. Is that right?"
+      "readback": "{value}. Is that right?",
+      "sexPrompt": "Are you a man, a woman, or other?",
+      "male": "Man",
+      "female": "Woman",
+      "other": "Other",
+      "summaryTitle": "Please check your details",
+      "change": "Change",
+      "phone": "Phone",
+      "name": "Name",
+      "age": "Age",
+      "sex": "Sex",
+      "forWhom": "For",
+      "nameHint": "The helper will type the name.",
+      "phoneTooShort": "Please enter the full phone number.",
+      "pickPatient": "Who is visiting today?",
+      "confirm": "Yes, this is correct"
     },
     "emergency": {
       "title": "Please stay seated.",
-      "body": "Help is being called now. The helper will call 108.",
+      "body": "The helper is calling 108 for you now.",
       "call108": "Call 108"
     },
     "teleManas": {
@@ -139,6 +154,71 @@
       "typeHere": "Type what the patient said",
       "send": "Send",
       "voiceUnavailable": "Voice is not available. Use typing mode."
-    }
+    },
+    "back": "Back",
+    "listenAgain": "Listen again",
+    "start": "Start",
+    "steps": {
+      "consent": "Consent",
+      "details": "Your details",
+      "symptoms": "Symptoms",
+      "vitals": "Health checks",
+      "reports": "Reports",
+      "check": "Check"
+    },
+    "stepOf": "Step {n} of {total}",
+    "languageTitle": "Choose your language",
+    "otherLanguage": "Other language: ask the helper",
+    "consentTitle": {
+      "DATA": "Your health information",
+      "SHARE_DOCTOR": "Sharing with a government doctor",
+      "CALLS": "Phone calls",
+      "RADAR": "Disease watch (no names)"
+    },
+    "consentRequired": "Needed to continue",
+    "consentOptional": "You can say no",
+    "consentAssisted": "The helper will explain this in your language.",
+    "ended": "Thank you. You can leave the booth now.",
+    "talk": {
+      "chiefPrompt": "Please tell me what problem you have today.",
+      "tapToSpeak": "Tap to speak",
+      "tapToStop": "Tap when you finish",
+      "thinking": "Thinking…",
+      "speaking": "Speaking",
+      "you": "You",
+      "assistant": "Nuskha assistant (AI)",
+      "aiVoice": "AI voice"
+    },
+    "vitalsTitle": "Health checks",
+    "reports": {
+      "prompt": "Do you have old prescriptions or test reports? Please give them to the helper.",
+      "skip": "No reports",
+      "continue": "Continue",
+      "added": "Reports added: {n}"
+    },
+    "confirm": {
+      "title": "We heard",
+      "yes": "Yes, correct",
+      "change": "Change",
+      "changePrompt": "Tap the button and say it again.",
+      "notUnderstood": "Sorry, we could not understand. Please try again."
+    },
+    "waiting": {
+      "title": "A government doctor is looking at your details.",
+      "eta": "About {n} minutes",
+      "stay": "Please stay seated. Any question from the doctor will play here.",
+      "doctorAsking": "The doctor is asking",
+      "sent": "Your answer was sent to the doctor.",
+      "sending": "Sending your answer…"
+    },
+    "rxReady": {
+      "title": "Your prescription is printing.",
+      "body": "Please take it to the medicine counter. You will also get a phone call."
+    },
+    "idle": {
+      "title": "Are you still there?",
+      "stay": "I am here"
+    },
+    "error": "Something went wrong. Please tell the helper."
   }
 }
