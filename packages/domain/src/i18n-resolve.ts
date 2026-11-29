@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { messages, isFullySupported } from '@nuskha/i18n';
+import { messages, hasStaticStrings } from '@nuskha/i18n';
 import { providers, KeyNotSetError } from '@nuskha/providers';
 
 /**
@@ -90,7 +90,7 @@ function mergeByShape<T>(source: T, overlay: unknown): T {
 }
 
 export async function resolveBoothStrings(lang: string): Promise<ResolvedTree> {
-  if (isFullySupported(lang)) {
+  if (hasStaticStrings(lang)) {
     // Languages differ in which sections they carry (only en/hi/te have `patient.*`); the booth reads `booth`/`consent`.
     const tree = (messages as unknown as Record<string, StringTree | undefined>)[lang] ?? EN;
     return { ...tree, _source: 'static' };

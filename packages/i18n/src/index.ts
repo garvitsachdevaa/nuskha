@@ -57,7 +57,16 @@ export const UI_LANGS = Object.keys(messages) as MessageLang[];
 export { en as EN_MESSAGES };
 export type StringTree = typeof en;
 
-export const FULLY_SUPPORTED_LANGS = Object.keys(messages) as MessageLang[];
+export * from './lang-meta';
+import { REVIEWED_LANGS } from './lang-meta';
+
+/** Has a static JSON string file (all 23). Reviewed or not: see LANG_META.status. */
+export function hasStaticStrings(lang: string): boolean {
+  return (UI_LANGS as readonly string[]).includes(lang);
+}
+
+/** Hand-authored and reviewed (te, hi, en). The other 20 are AI drafts awaiting native-speaker review. */
+export const FULLY_SUPPORTED_LANGS = REVIEWED_LANGS as MessageLang[];
 export function isFullySupported(lang: string): boolean {
   return (FULLY_SUPPORTED_LANGS as readonly string[]).includes(lang);
 }
