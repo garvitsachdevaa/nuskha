@@ -2,12 +2,14 @@
 //   R3  no doctor-only material (considerations, case package, diagnosis) in patient / booth / telephony payloads
 //   R4  nothing medical reaches the patient before the doctor signs
 //   R13 government / radar responses: anonymised, aggregated, k_min suppression
-// Garvit's modules are covered now. Dev's (booth) and Abhinav's (calls, print) parts are `it.todo`
-// until their code is on main — fill them in at Sync 3.
+// Uses each owner's own helpers (Dev: toBoothSafe; Abhinav: printAccess) plus whole-database invariants,
+// so after `pnpm smoke` it also checks the real booth lines and call scripts the smoke run produced.
 // Needs Postgres (pnpm db:up); skipped automatically when it is unreachable.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { prisma, isoWeek } from '@nuskha/db';
+import { prisma, isoWeek, Prisma } from '@nuskha/db';
+import { printAccess } from '../apps/web/app/rx/_lib/print-access';
 import {
+  toBoothSafe,
   boothRows,
   doctorRows,
   govMetrics,
@@ -194,8 +196,30 @@ describe.skipIf(!dbUp)('hard rules (DB)', () => {
       expectNoText(v, [SECRET.rationale, SECRET.oneLine, SECRET.diagnosis, SECRET.name, SECRET.phone, SECRET.village], 'verify page');
     });
 
-    it.todo('booth API responses never contain considerations (Dev: D8 toBoothSafe) — add at Sync 3');
-    it.todo('telephony call scripts never contain considerations (Abhinav: A6) — add at Sync 3');
+    it('booth: toBoothSafe (Dev, D8) strips doctor-only data from a real case row', async () => {
+      const row = await prisma.case.findFirstOrThrow({ where: { id: ids.cases[0] } });
+      const safe = toBoothSafe(row);
+      expect(Object.keys(safe)).not.toContain('considerations');
+      expectNoText(safe, [SECRET.rationale], 'booth-safe case');
+    });
+
+    it('booth: nothing the booth said or showed, across the whole database, contains an AI consideration', async () => {
+      // Every consideration rationale ever stored (doctor-only) vs every AI line the booth produced.
+      const cases = await prisma.case.findMany({ where: { considerations: { not: Prisma.AnyNull } }, select: { considerations: true } });
+      const rationales = cases
+        .flatMap((c) => ((c.considerations as { items?: { rationale?: unknown }[] } | null)?.items ?? []))
+        .map((i) => (typeof i.rationale === 'string' ? i.rationale.trim() : ''))
+        .filter((r) => r.length >= 12);
+      const said = await prisma.utterance.findMany({ where: { speaker: 'AI' }, select: { textOriginal: true, textEn: true } });
+      const leaks = said.filter((u) => rationales.some((r) => `${u.textOriginal} ${u.textEn ?? ''}`.includes(r)));
+      expect(leaks, `booth lines leaking a consideration: ${leaks.map((l) => l.textEn).join(' | ')}`).toEqual([]);
+    });
+
+    it('telephony: no call script in the database contains considerations (Abhinav, A6)', async () => {
+      const calls = await prisma.callLog.findMany({ select: { id: true, script: true } });
+      const bad = calls.filter((c) => JSON.stringify(c.script).includes('considerations') || JSON.stringify(c.script).includes(SECRET.rationale));
+      expect(bad.map((c) => c.id)).toEqual([]);
+    });
   });
 
   // ------------------------------------------------------------ R4
@@ -226,7 +250,34 @@ describe.skipIf(!dbUp)('hard rules (DB)', () => {
       expect(bad, `calls before signing: ${bad.map((b) => b.id).join(', ')}`).toEqual([]);
     });
 
-    it.todo('print page returns 404 before signedAt (Abhinav: A5) — add at Sync 3');
+    it('print page (Abhinav, A5): 404 for every unsigned prescription, only booth/doctor for signed', async () => {
+      const subject = async (rxId: string) => {
+        const rx = await prisma.prescription.findUniqueOrThrow({
+          where: { id: rxId },
+          select: { status: true, signedAt: true, doctorId: true, case: { select: { assignedDoctorId: true, session: { select: { boothId: true } } } } },
+        });
+        return { status: rx.status, signedAt: rx.signedAt, doctorId: rx.doctorId, assignedDoctorId: rx.case.assignedDoctorId, boothId: rx.case.session.boothId };
+      };
+      const operator = { kind: 'staff', userId: 'u-op', role: 'OPERATOR', boothId: ids.booth } as const;
+      const doctor = { kind: 'staff', userId: 'u-dr', role: 'DOCTOR', doctorId: ids.doctor } as const;
+      const otherBooth = { kind: 'staff', userId: 'u-op2', role: 'OPERATOR', boothId: 'some-other-booth' } as const;
+      const gov = { kind: 'staff', userId: 'u-gov', role: 'GOV_ADMIN' } as const;
+      const patient = { kind: 'patient', patientId: ids.patient } as const;
+
+      const draft = await subject(ids.draftRx);
+      for (const s of [operator, doctor, gov, patient]) expect(printAccess(draft, s)).toBe(404); // R4
+      const signed = await subject(ids.signedRx);
+      expect(printAccess(signed, operator)).toBe(200);
+      expect(printAccess(signed, doctor)).toBe(200);
+      expect(printAccess(signed, otherBooth)).toBe(403);
+      expect(printAccess(signed, gov)).toBe(403);
+      expect(printAccess(signed, patient)).toBe(403);
+      expect(printAccess(signed, null)).toBe(401);
+
+      // Whole database: every unsigned prescription is unprintable.
+      const unsigned = await prisma.prescription.findMany({ where: { OR: [{ status: { not: 'SIGNED' } }, { signedAt: null }] }, select: { id: true } });
+      for (const u of unsigned) expect(printAccess(await subject(u.id), operator)).toBe(404);
+    });
   });
 
   // ------------------------------------------------------------ R13

@@ -41,7 +41,9 @@ One key is enough to try everything: with only `OPENAI_API_KEY`, `auto` mode use
 Each external service has a switch in `.env`: `STT_PROVIDER`, `TTS_PROVIDER`, `TRANSLATE_PROVIDER`, `LLM_PROVIDER`, `OCR_PROVIDER`, `TELEPHONY_PROVIDER` (and `DEVICE_PROVIDER`).
 
 - `auto` (default): use the first vendor whose key is set; if none is set, the feature shows "key not set".
-- `mock`: canned responses. **The full demo runs with every provider on `mock`** - use this if keys, credits or the network fail during the demo.
+- `mock`: canned responses. **The full demo runs with every provider on `mock`** - use this if keys, credits or the network fail during the demo:
+  `docker compose -f docker-compose.yml -f docker/compose.mock.yml up --build`
+  (mock speech always "hears" chest burning; a typed complaint mentioning a rash gives a fever-with-rash case for the radar).
 - a vendor name (`openai`, `sarvam`, `elevenlabs`, `exotel`, `twilio`, `simulator`): force that vendor.
 
 Values that start with `your-` count as **not set**.
@@ -61,6 +63,17 @@ pnpm dev               # web on :3000 + realtime worker on :4001
 No `.env` is needed here either (code defaults to `postgresql://nuskha:nuskha@localhost:5432/nuskha`). A root `.env`, if present, is read by the web app, the worker and Prisma.
 
 Other commands: `pnpm test` (Vitest; DB tests skip when Postgres is down), `pnpm typecheck`, `pnpm lint`, `pnpm db:studio`, `pnpm db:seed:demo`, `pnpm down`.
+
+### End-to-end smoke test
+
+```bash
+docker compose -f docker-compose.yml -f docker/compose.mock.yml up --build -d
+pnpm db:seed:demo        # Docker: docker compose exec web pnpm --filter @nuskha/db seed:demo
+pnpm smoke               # 75 checks: booth → doctor → sign → print → call → radar alert
+pnpm db:seed:demo        # reset again before a real demo
+```
+
+Two patients go all the way through: Shubham by voice (chest burning → doctor → R10 video unlock → sign → `rx:ready` at the booth → print → explanation call) and Lakshmi by typed answers (fever with rash → radar alert 6 vs usual 3). Privacy rules R3/R4/R13/R14 are checked along the way. Abhinav's `node scripts/doctor-smoke.mjs` covers the doctor side in more depth.
 
 ## Seeded logins
 
@@ -88,6 +101,8 @@ pnpm db:seed:demo      # Docker: docker compose exec web pnpm --filter @nuskha/d
 ```
 
 This wipes all data, re-creates the seed, deletes per-visit recordings and uploads (keeps the TTS cache), and prints every URL and login. It refuses to run when `DEMO_MODE=false`. Then run the checklist in [`scripts/zero-key-check.md`](scripts/zero-key-check.md) once.
+
+**Warm up before going live:** the very first booth conversation after a restart is slow (speech and translation caches are empty). Run one practice visit, or Dev's `pnpm tsx scripts/warm-tts.ts`, then `pnpm db:seed:demo`.
 
 **Record a backup video of the full flow** in case the live demo fails.
 
@@ -146,4 +161,6 @@ Ownership and the build order: [`docs/buildplan.md`](docs/buildplan.md) and [`do
 | Audio won't autoplay | The first tap on the language screen unlocks audio; keep it in the flow |
 | Telugu looks broken in print | Use the HTML print page (Noto fonts), not a PDF library |
 | Times look off by ~30 s between host scripts and Docker | Docker Desktop's clock can drift; time-window queries tolerate small skew |
+| `web`/`worker` stay "Created" and `migrate` shows "running" for minutes though its log ends with the seed line | Docker Desktop missed the container's exit. `docker compose rm -f -s migrate` then `docker compose up -d` (data is kept) |
+| `pnpm smoke` says "demo data is fresh … count=6" | A previous run already used the radar case: `pnpm db:seed:demo`, then run again |
 | Maps are blank | OpenStreetMap tiles need internet access |

@@ -6,11 +6,14 @@ import { fmtHHMM, patientPage } from '@/lib/patient';
 
 export const dynamic = 'force-dynamic';
 
+// Reminder statuses written by the follow-up engine (Abhinav, A7): PENDING → CALLING → TAKEN | MISSED.
 const STATUS_STYLE: Record<string, string> = {
   TAKEN: 'bg-green-100 text-green-800',
   MISSED: 'bg-red-100 text-red-800',
   PENDING: 'bg-amber-100 text-amber-900',
+  CALLING: 'bg-sky-100 text-sky-900',
 };
+const STATUS_ICON: Record<string, string> = { CALLING: '📞 ' };
 
 export default async function PatientTodayPage() {
   const { patientId, lang, t } = await patientPage();
@@ -21,7 +24,13 @@ export default async function PatientTodayPage() {
     : t('patient.today.summaryNone');
 
   const statusText = (s: string) =>
-    s === 'TAKEN' ? t('patient.today.taken') : s === 'MISSED' ? t('patient.today.missed') : t('patient.today.due');
+    s === 'TAKEN'
+      ? t('patient.today.taken')
+      : s === 'MISSED'
+        ? t('patient.today.missed')
+        : s === 'CALLING'
+          ? t('patient.today.calling')
+          : t('patient.today.due');
 
   return (
     <>
@@ -40,6 +49,7 @@ export default async function PatientTodayPage() {
                 <div lang="en" className="text-xl">{i.medicines}</div>
               </div>
               <span className={`whitespace-nowrap rounded-full px-3 py-1 text-base ${STATUS_STYLE[i.status] ?? 'bg-neutral-100'}`}>
+                {STATUS_ICON[i.status] ?? ''}
                 {statusText(i.status)}
               </span>
             </div>

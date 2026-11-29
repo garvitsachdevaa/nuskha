@@ -41,6 +41,18 @@ describe('mock LLM', () => {
     expect(out.symptoms[0]?.duration).toBe('3 days');
   });
 
+  it('keyword variants: a fever-with-rash complaint gets the fever + rash intake (demo radar case)', async () => {
+    process.env.LLM_PROVIDER = 'mock';
+    const ask = (user: string) =>
+      providers.llm().json({ tier: 'fast', system: '#agent:intake', user, schema: SymptomJsonSchema });
+    const rash = await ask('I have fever and a RASH since yesterday');
+    expect(rash.symptoms.map((s) => s.name)).toEqual(['fever', 'rash']);
+    const telugu = await ask('జ్వరం, ఒంటి మీద దద్దుర్లు');
+    expect(telugu.symptoms.map((s) => s.name)).toEqual(['fever', 'rash']);
+    const other = await ask('stomach ache');
+    expect(other.symptoms[0]?.name).toBe('chest burning'); // the default fixture, unchanged
+  });
+
   it('rejects a prompt without an #agent tag', async () => {
     process.env.LLM_PROVIDER = 'mock';
     await expect(

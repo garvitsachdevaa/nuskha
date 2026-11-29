@@ -1,14 +1,43 @@
 {
-  "symptoms": [
+  "__variants": [
     {
-      "name": "chest burning",
-      "site": "chest",
-      "duration": "3 days",
-      "severity": "moderate",
-      "onset": "gradual",
-      "pattern": "worse after food"
+      "match": ["rash", "red spots", "దద్దుర్లు", "चकत्ते"],
+      "output": {
+        "symptoms": [
+          {
+            "name": "fever",
+            "site": null,
+            "duration": "2 days",
+            "severity": "moderate",
+            "onset": "sudden",
+            "pattern": "high in the evening"
+          },
+          {
+            "name": "rash",
+            "site": "body",
+            "duration": "1 day",
+            "severity": "mild",
+            "onset": "after fever",
+            "pattern": "red spots"
+          }
+        ],
+        "associated": ["rash"],
+        "negatives": []
+      }
     }
   ],
-  "associated": [],
-  "negatives": []
+  "__default": {
+    "symptoms": [
+      {
+        "name": "chest burning",
+        "site": "chest",
+        "duration": "3 days",
+        "severity": "moderate",
+        "onset": "gradual",
+        "pattern": "worse after food"
+      }
+    ],
+    "associated": [],
+    "negatives": []
+  }
 }

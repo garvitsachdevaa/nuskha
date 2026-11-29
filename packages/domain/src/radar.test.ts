@@ -115,7 +115,7 @@ describe.skipIf(!dbUp)('radar (DB)', () => {
     expect(skipped).toBeNull();
   });
 
-  it('seeded pattern + 1 new FEVER_RASH event creates an alert (6 / 3 = 2.0x)', async () => {
+  it('seeded pattern + 1 new FEVER_RASH event raises the alert immediately (6 / 3 = 2.0x)', async () => {
     await recordConsent({
       sessionId: ids.session, type: 'RADAR', granted: true, language: 'te-IN', textVersion: 'v1', capturedVia: 'BUTTON',
     });
@@ -125,10 +125,18 @@ describe.skipIf(!dbUp)('radar (DB)', () => {
     expect(ev).toMatchObject({ district: DISTRICT, block: BLOCK, cluster: 'FEVER_RASH', ageBand: '30-44', sex: 'FEMALE' });
     expect(Object.keys(ev!)).not.toContain('patientId');
 
-    const alerts = await detectAlerts({ district: DISTRICT });
+    // No waiting for the worker's 5-minute job: recording the tipping case runs detection right away.
+    const alerts = await prisma.radarAlert.findMany({ where: { district: DISTRICT } });
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ areaCode: BLOCK, cluster: 'FEVER_RASH', observed: 6, baseline: 3, ratio: 2, status: 'NEW' });
     ids.alerts.push(alerts[0]!.id);
+  });
+
+  it('detect: false records the event without running detection', async () => {
+    const ev = await recordRadarEvent({ boothId: ids.booth, cluster: 'COUGH', age: 70, sex: 'MALE', detect: false });
+    expect(ev).not.toBeNull();
+    expect(await prisma.radarAlert.count({ where: { district: DISTRICT, cluster: 'COUGH' } })).toBe(0);
+    await prisma.radarEvent.delete({ where: { id: ev!.id } }); // keep COUGH at 4 for the next tests
   });
 
   it('map count matches detection, even for an event stamped slightly in the future (clock skew)', async () => {
@@ -138,13 +146,14 @@ describe.skipIf(!dbUp)('radar (DB)', () => {
     expect(skewed).not.toBeNull();
     const cough = (await radarCells({ district: DISTRICT })).cells.find((c) => c.cluster === 'COUGH');
     expect(cough?.count).toBe(5); // 4 seeded + 1 "future" → now visible (≥ k_min)
+    // …and the immediate detection counted it too: COUGH is 5 this week vs baseline 1.
+    expect(await prisma.radarAlert.count({ where: { district: DISTRICT, cluster: 'COUGH' } })).toBe(1);
   });
 
   it('an open alert is not raised twice', async () => {
-    // (COUGH legitimately alerts now: 5 this week vs baseline 1. FEVER_RASH must not repeat.)
-    const again = await detectAlerts({ district: DISTRICT });
-    expect(again.filter((a) => a.cluster === 'FEVER_RASH')).toHaveLength(0);
-    expect(await detectAlerts({ district: DISTRICT })).toHaveLength(0); // and nothing repeats on the next run
+    expect(await detectAlerts({ district: DISTRICT })).toHaveLength(0);
+    expect(await detectAlerts({ district: DISTRICT })).toHaveLength(0);
+    expect(await prisma.radarAlert.count({ where: { district: DISTRICT, cluster: 'FEVER_RASH' } })).toBe(1);
   });
 
   it('unknown clusters are stored as OTHER', async () => {

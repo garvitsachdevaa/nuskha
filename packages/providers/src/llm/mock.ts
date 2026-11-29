@@ -41,13 +41,30 @@ export function agentTag(system: string): string | null {
   return /#agent:([\w-]+)/.exec(system)?.[1] ?? null;
 }
 
+/**
+ * A fixture is either the output itself, or keyword variants so mock mode can tell scenarios apart:
+ *   { "__variants": [{ "match": ["rash"], "output": {...} }], "__default": {...} }
+ * The first variant whose keyword appears in the user prompt (case-insensitive) wins.
+ * Used so the full demo (chest burning, then a fever-with-rash case for the radar) runs with no keys.
+ */
+type Variants = { __variants: { match: string[]; output: unknown }[]; __default: unknown };
+const isVariants = (f: unknown): f is Variants =>
+  !!f && typeof f === 'object' && Array.isArray((f as Partial<Variants>).__variants) && '__default' in f;
+
+export function pickFixture(fixture: unknown, user: string): unknown {
+  if (!isVariants(fixture)) return fixture;
+  const text = user.toLowerCase();
+  const hit = fixture.__variants.find((v) => v.match.some((m) => text.includes(m.toLowerCase())));
+  return hit ? hit.output : fixture.__default;
+}
+
 export const mockLlm: LlmProvider = {
-  async json<T>({ system, schema }: LlmJsonArgs<T>): Promise<T> {
+  async json<T>({ system, user, schema }: LlmJsonArgs<T>): Promise<T> {
     const tag = agentTag(system);
     if (!tag) throw new Error('Mock LLM: system prompt has no "#agent:<name>" tag line');
     const fixture = MOCK_FIXTURES[tag];
     if (fixture === undefined) throw new Error(`Mock LLM: no fixture for agent "${tag}"`);
     // Validate exactly like the real provider, so a broken fixture fails loudly in tests.
-    return schema.parse(structuredClone(fixture));
+    return schema.parse(structuredClone(pickFixture(fixture, user)));
   },
 };

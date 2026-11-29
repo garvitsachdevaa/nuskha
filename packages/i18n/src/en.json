@@ -39,7 +39,8 @@
       "due": "Due",
       "summaryNone": "You have no medicines due today.",
       "summary": "You have {n} medicine times today.",
-      "item": "At {time}: {medicines}."
+      "item": "At {time}: {medicines}.",
+      "calling": "Calling now"
     },
     "history": {
       "title": "Your visits",
