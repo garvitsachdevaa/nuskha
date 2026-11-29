@@ -183,9 +183,38 @@ export function CaseView({ caseId }: { caseId: string }) {
                 </div>
               )}
               <Card>
-                {SECTIONS.map(([key, title]) => (
-                  <FactSection key={key} title={title} facts={c.package!.sections[key]} onOpen={open} />
-                ))}
+                {(() => {
+                  // Captured vitals fill an empty AI "vitals" section (the summary must not contradict the
+                  // Vitals card). Empty sections fold into one line instead of six "None recorded" rows.
+                  const sections = SECTIONS.map(([key, title]) => {
+                    let facts = c.package!.sections[key];
+                    if (key === 'vitals' && facts.length === 0 && latestVitals) {
+                      facts = [
+                        {
+                          text: formatVitals(latestVitals),
+                          citations: [{ kind: 'vitals' as const, ref: latestVitals.id, label: 'Captured vitals' }],
+                        },
+                      ];
+                    }
+                    return { key, title, facts };
+                  });
+                  const empty = sections.filter((s) => s.facts.length === 0);
+                  return (
+                    <>
+                      {sections
+                        .filter((s) => s.facts.length > 0)
+                        .map((s) => (
+                          <FactSection key={s.key} title={s.title} facts={s.facts} onOpen={open} />
+                        ))}
+                      {empty.length > 0 && (
+                        <p className="py-2 text-sm text-gray-500">
+                          Not mentioned: {empty.map((s) => s.title.toLowerCase()).join(', ')}.
+                          {empty.some((s) => s.key === 'allergies') && ' Allergies not recorded. Ask before prescribing.'}
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
               </Card>
             </>
           ) : (

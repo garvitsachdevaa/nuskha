@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { LANG_NAMES, LANGS, type LangCode } from '@nuskha/contracts';
 import { boothText } from '@nuskha/i18n';
 import { setLanguage } from './api';
@@ -16,6 +16,7 @@ function partitionLangs() {
   const secondary = LANGS.filter((l) => !PRIMARY.includes(l));
   return { primary, secondary };
 }
+const { primary, secondary } = partitionLangs();
 
 export function LanguagePicker({
   sessionId,
@@ -24,7 +25,6 @@ export function LanguagePicker({
   sessionId: string;
   onPicked: (lang: LangCode) => void;
 }) {
-  const { primary, secondary } = useMemo(partitionLangs, []);
   const [busy, setBusy] = useState<LangCode | null>(null);
   const [error, setError] = useState<string | null>(null);
 

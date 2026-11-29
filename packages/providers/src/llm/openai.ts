@@ -1,12 +1,13 @@
 import OpenAI from 'openai';
 import type { LlmJsonArgs, LlmProvider } from './types';
 import { requireKey } from '../keys';
+import { openaiClientOptions } from '../openai-client';
 
 let cached: OpenAI | null = null;
 function client() {
   // Created lazily so a missing key never crashes startup; requireKey throws KeyNotSetError at call time.
   const apiKey = requireKey('OPENAI_API_KEY', 'AI assistant');
-  if (!cached) cached = new OpenAI({ apiKey });
+  if (!cached) cached = new OpenAI(openaiClientOptions(apiKey));
   return cached;
 }
 

@@ -3,8 +3,8 @@
   "category": "GENERAL",
   "questions": [
     { "id": "drug_allergy", "textEn": "Are you allergic to any medicine?", "answerType": "YES_NO", "historyKey": "ALLERGY:drug", "priority": 5 },
-    { "id": "current_medicines", "textEn": "Are you taking any regular medicines right now?", "answerType": "YES_NO", "priority": 5 },
-    { "id": "pregnant_check", "textEn": "Could you be pregnant right now?", "answerType": "YES_NO", "priority": 5 },
+    { "id": "current_medicines", "textEn": "Are you taking any regular medicines right now?", "answerType": "YES_NO", "priority": 5, "audience": { "sex": "FEMALE", "minAge": 12, "maxAge": 50 } },
+    { "id": "pregnant_check", "textEn": "Could you be pregnant right now?", "answerType": "YES_NO", "priority": 5, "audience": { "sex": "FEMALE", "minAge": 12, "maxAge": 50 } },
     { "id": "alcohol_use", "textEn": "Do you drink alcohol regularly?", "answerType": "YES_NO", "historyKey": "HABIT:alcohol", "priority": 6 },
     { "id": "symptom_duration_days", "textEn": "How many days have you had this problem?", "answerType": "NUMBER", "priority": 6 },
     { "id": "appetite_change", "textEn": "Is your appetite less than usual?", "answerType": "YES_NO", "priority": 7 },

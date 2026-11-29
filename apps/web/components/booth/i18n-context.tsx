@@ -48,30 +48,31 @@ export function BoothI18nProvider({
   lang: LangCode;
   children: ReactNode;
 }) {
-  const [tree, setTree] = useState<ResolvedTree>(en as ResolvedTree);
-  const [loading, setLoading] = useState(true);
-  const [source, setSource] = useState<Ctx['source']>('loading');
+  // Loading is derived (loaded.for !== lang), not set synchronously inside the effect.
+  const [loaded, setLoaded] = useState<{ for: LangCode | null; tree: ResolvedTree; source: Ctx['source'] }>({
+    for: null,
+    tree: en as ResolvedTree,
+    source: 'loading',
+  });
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setSource('loading');
     void fetchJson<ResolvedTree>(`/api/booth/i18n/${lang}`).then((r) => {
       if (cancelled) return;
-      setLoading(false);
-      if (r.ok) {
-        setTree(r.data);
-        setSource(r.data._source ?? 'static');
-      } else {
-        // Zero-key or network trouble: stick with the English tree.
-        setTree(en as ResolvedTree);
-        setSource('fallback-en');
-      }
+      setLoaded(
+        r.ok
+          ? { for: lang, tree: r.data, source: r.data._source ?? 'static' }
+          : { for: lang, tree: en as ResolvedTree, source: 'fallback-en' }, // zero-key or network trouble: English
+      );
     });
     return () => {
       cancelled = true;
     };
   }, [lang]);
+
+  const loading = loaded.for !== lang;
+  const tree = loaded.tree;
+  const source: Ctx['source'] = loading ? 'loading' : loaded.source;
 
   const value = useMemo<Ctx>(
     () => ({

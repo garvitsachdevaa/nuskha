@@ -116,7 +116,7 @@ export function WaitingScreen({
       <h2 className="text-4xl font-bold">
         {eta !== null ? `Doctor will respond in ~${eta} minutes` : 'Waiting for the doctor…'}
       </h2>
-      <p className="text-neutral-500">Please stay seated. We'll play any questions here.</p>
+      <p className="text-neutral-500">Please stay seated. We&apos;ll play any questions here.</p>
     </main>
   );
 }

@@ -176,21 +176,22 @@ export function IdentifyScreen({
   if (step === 'forWhom') {
     return (
       <main className="mx-auto flex min-h-[80vh] w-full max-w-3xl flex-col items-center gap-8 p-8">
-        <BilingualPrompt primary={forWhomPrompt} english="For whom?" />
-        <div className="grid w-full grid-cols-2 gap-6">
-          <BigButton onClick={() => { setForWhom('SELF'); setStep('confirm'); }} variant="primary">
-            {forSelf}
-          </BigButton>
-          <BigButton onClick={() => { setForWhom('FAMILY'); setStep('confirm'); }} variant="primary">
-            {forFamily}
-          </BigButton>
-        </div>
-        <div className="grid w-full grid-cols-3 gap-3">
+        <BilingualPrompt primary={forWhomPrompt} english="Sex, then: for whom?" />
+        <div className="grid w-full grid-cols-3 gap-3" role="radiogroup" aria-label="Sex">
           {(['MALE', 'FEMALE', 'OTHER'] as const).map((s) => (
             <BigButton key={s} onClick={() => setSex(s)} variant={sex === s ? 'primary' : 'ghost'}>
               {s[0] + s.slice(1).toLowerCase()}
             </BigButton>
           ))}
+        </div>
+        {/* Sex is required (no OTHER default): it drives question eligibility and radar data. */}
+        <div className="grid w-full grid-cols-2 gap-6">
+          <BigButton onClick={() => { setForWhom('SELF'); setStep('confirm'); }} variant="primary" disabled={!sex}>
+            {forSelf}
+          </BigButton>
+          <BigButton onClick={() => { setForWhom('FAMILY'); setStep('confirm'); }} variant="primary" disabled={!sex}>
+            {forFamily}
+          </BigButton>
         </div>
       </main>
     );
@@ -200,7 +201,7 @@ export function IdentifyScreen({
     <main className="mx-auto flex min-h-[80vh] w-full max-w-2xl flex-col items-center gap-8 p-8">
       <BilingualPrompt
         primary={readback}
-        english={`${name} · ${age} · ${sex ?? 'OTHER'} · ${forWhom} · ${phone}`}
+        english={`${name} · ${age} · ${sex ?? '—'} · ${forWhom} · ${phone}`}
       />
       <div className="grid w-full grid-cols-2 gap-6">
         <BigButton onClick={submitAll} variant="yes" disabled={busy}>

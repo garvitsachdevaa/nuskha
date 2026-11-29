@@ -269,6 +269,17 @@ export function RxEditor({
 
   const llmMissing = keyNotices.length > 0;
   const signed = rx?.status === 'SIGNED';
+  // Client mirror of the server's sign blockers, so Sign is never a button that fails.
+  // The server still enforces every blocker (R10 per-row checks included).
+  const pending: string[] =
+    !rx || !form
+      ? []
+      : [
+          ...(form.rows.length === 0 ? [BLOCKER_TEXT.NO_ITEMS!] : []),
+          ...(form.rows.some((r) => !r.confirmedByDoctor) ? [BLOCKER_TEXT.ROW_NOT_CONFIRMED!] : []),
+          ...(!rx.doctor.hasSignature ? [BLOCKER_TEXT.NO_SIGNATURE!] : []),
+          ...(!rx.preview ? [BLOCKER_TEXT.NO_PREVIEW!] : rx.previewStale || dirty ? [BLOCKER_TEXT.PREVIEW_STALE!] : []),
+        ];
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-gray-50" role="dialog" aria-label="Prescription editor">
@@ -470,13 +481,14 @@ export function RxEditor({
 
       {rx && !signed && (
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 py-3">
+          {pending.length > 0 && <p className="me-auto text-sm text-gray-600">To sign: {pending.join(' · ')}</p>}
           <button onClick={() => void save()} disabled={!!busy || !dirty} className="rounded border px-3 py-2 text-sm disabled:opacity-50">
             Save draft
           </button>
           <button onClick={() => void preview()} disabled={!!busy || form?.rows.length === 0} className="rounded border border-blue-700 px-3 py-2 text-sm font-semibold text-blue-700 disabled:opacity-50">
             {rx.preview && !rx.previewStale && !dirty ? 'Preview again' : 'Preview patient instructions'}
           </button>
-          <button onClick={() => void sign()} disabled={!!busy} className="rounded bg-green-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          <button onClick={() => void sign()} disabled={!!busy || pending.length > 0}className="rounded bg-green-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
             Sign prescription
           </button>
         </footer>

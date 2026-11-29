@@ -2,6 +2,7 @@
 import { patientHistory } from '@nuskha/domain';
 import { ReadAloud } from '@/components/patient/ReadAloud';
 import { fmtDate, patientPage } from '@/lib/patient';
+import { historySpeech } from '@/lib/patient-speech';
 import { audit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
@@ -28,21 +29,8 @@ export default async function PatientHistoryPage() {
   const food = (timing: string) =>
     timing === 'BEFORE_FOOD' ? `🍽️ ${t('patient.history.beforeFood')} · ` : timing === 'AFTER_FOOD' ? `🍽️ ${t('patient.history.afterFood')} · ` : '';
 
-  const spoken = [
-    t('patient.history.summary', { n: visits.length }),
-    ...visits.slice(0, 1).flatMap((v) => [
-      t('patient.history.visit', { date: fmtDate(v.date, lang) }),
-      ...(v.prescription
-        ? [
-            ...v.prescription.items.map((i) => `${i.medicineGeneric}. ${i.instructions ?? ''}`),
-            v.prescription.advice ?? '',
-            v.prescription.followUpDays ? t('patient.history.followUp', { n: v.prescription.followUpDays }) : '',
-          ]
-        : [t('patient.history.waiting')]),
-    ]),
-  ]
-    .filter(Boolean)
-    .join(' ');
+  // R4/R7: reads the latest signed visit, danger signs included.
+  const spoken = historySpeech(visits, t as Parameters<typeof historySpeech>[1], (d) => fmtDate(d, lang));
 
   return (
     <>
@@ -59,7 +47,6 @@ export default async function PatientHistoryPage() {
               {v.booth}
               {v.doctor ? ` · ${v.doctor.name}` : ''}
             </p>
-            {v.complaint && <p className="mt-1 text-base italic text-neutral-700">“{v.complaint}”</p>}
           </header>
 
           {!v.prescription ? (

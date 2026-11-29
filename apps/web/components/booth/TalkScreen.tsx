@@ -19,7 +19,7 @@ export function TalkScreen({
   sessionId: string;
   voiceAvailable: boolean;
   initialPrompt?: string;
-  onStateChange: (next: string, emergency: boolean) => void;
+  onStateChange: (next: string, emergency: boolean, teleManas: boolean) => void;
 }) {
   const [bubbles, setBubbles] = useState<Bubble[]>(
     initialPrompt ? [{ who: 'ai', text: initialPrompt }] : [],
@@ -64,7 +64,7 @@ export function TalkScreen({
     if (data.replyText) pushBubble({ who: 'ai', text: data.replyText });
     if (data.replyAudioUrl) await playAudio(data.replyAudioUrl);
     setReadBack(data.readBack ?? null);
-    onStateChange(data.state, Boolean(data.emergency));
+    onStateChange(data.state, Boolean(data.emergency), data.readBack?.field === 'tele_manas');
   }
 
   async function sendAudio(blob: Blob) {

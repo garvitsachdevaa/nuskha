@@ -1,11 +1,12 @@
 import OpenAI from 'openai';
 import type { OcrProvider } from './types';
 import { requireKey } from '../keys';
+import { openaiClientOptions } from '../openai-client';
 
 let cached: OpenAI | null = null;
 function client(): OpenAI {
   const apiKey = requireKey('OPENAI_API_KEY', 'Report reading');
-  if (!cached) cached = new OpenAI({ apiKey });
+  if (!cached) cached = new OpenAI(openaiClientOptions(apiKey));
   return cached;
 }
 

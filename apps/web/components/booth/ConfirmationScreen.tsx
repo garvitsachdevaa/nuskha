@@ -20,7 +20,7 @@ export function ConfirmationScreen({
 }) {
   const [lines, setLines] = useState<ConfirmationLine[] | null>(null);
   const [idx, setIdx] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true); // loading lines on mount
   const [error, setError] = useState<string | null>(null);
 
   const tapYes = useBoothText('booth.tapYes');
@@ -31,23 +31,23 @@ export function ConfirmationScreen({
 
   const current = lines?.[idx];
 
-  async function loadLines() {
-    setBusy(true);
-    const r = await fetchConfirmation(sessionId);
-    setBusy(false);
-    if (!r.ok) {
-      setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-      return;
-    }
-    setLines(r.data.lines);
-    setIdx(0);
-    // Autoplay the first line.
-    if (r.data.lines[0]?.audioUrl) await playAudio(r.data.lines[0].audioUrl);
-  }
-
   useEffect(() => {
-    void loadLines();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    void fetchConfirmation(sessionId).then(async (r) => {
+      if (cancelled) return;
+      setBusy(false);
+      if (!r.ok) {
+        setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
+        return;
+      }
+      setLines(r.data.lines);
+      setIdx(0);
+      // Autoplay the first line.
+      if (r.data.lines[0]?.audioUrl) await playAudio(r.data.lines[0].audioUrl);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [sessionId]);
 
   async function nextLine() {

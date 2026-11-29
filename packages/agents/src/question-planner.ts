@@ -3,7 +3,9 @@ import {
   BANKS,
   flattenBanks,
   nextQuestion,
+  fitsPatient,
   type HistoryLite,
+  type PatientLite,
   type PlannedQuestion,
   type QuestionItem,
 } from '@nuskha/clinical';
@@ -21,6 +23,7 @@ const SYSTEM = [
   '5. If you generate a question, prefix the id with "gen_" and use kebab-case.',
   '6. answerType must be YES_NO, NUMBER, CHOICE, or TEXT. CHOICE needs 2–5 simple options.',
   '7. If nothing useful is left to ask, set id to "__none__".',
+  '8. Never ask about pregnancy unless patient.sex is FEMALE or OTHER (or unknown) and age is 12–50 (or unknown).',
   '',
   'OUTPUT: ONE JSON object: { source: "bank"|"generated", id, textEn, answerType, choices: string[]|null, category, rationale }',
 ].join('\n');
@@ -46,7 +49,10 @@ export type PlanInput = {
   maxQuestions: number;
   historySkipMonths: number;
   now?: Date;
+  patient?: PatientLite;
 };
+
+const PREGNANCY_AUDIENCE = { sex: 'FEMALE', minAge: 12, maxAge: 50 } as const;
 
 const MS_PER_MONTH = 30.5 * 24 * 60 * 60 * 1000;
 const monthsSince = (recordedAt: Date, now: Date) =>
@@ -62,6 +68,7 @@ function candidateBankQuestions(input: PlanInput): Array<QuestionItem & { catego
   const now = input.now ?? new Date();
 
   return flat.filter((q) => {
+    if (!fitsPatient(q, input.patient ?? {})) return false;
     if (asked.has(q.id)) return false;
     if (!q.historyKey) return true;
     const match = input.history.find((h) => h.key === q.historyKey);
@@ -131,6 +138,7 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
       maxQuestions: input.maxQuestions,
       historySkipMonths: input.historySkipMonths,
       ...(input.now ? { now: input.now } : {}),
+      ...(input.patient ? { patient: input.patient } : {}),
     });
 
   let out: PlannerOut;
@@ -143,6 +151,7 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
         categories: input.categories,
         asked: input.asked,
         flags: input.flags ?? [],
+        patient: input.patient ?? {},
         historyKeys: input.history.map((h) => ({
           key: h.key,
           status: h.status,
@@ -180,7 +189,16 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
       console.warn(`[question-planner] LLM picked already-asked id "${out.id}"; falling back.`);
       return fallback();
     }
+    if (!fitsPatient(picked, input.patient ?? {})) {
+      console.warn(`[question-planner] LLM picked "${out.id}", not for this patient; falling back.`);
+      return fallback();
+    }
     return applyHistoryRewrite(picked, input);
+  }
+
+  // Generated questions get the same pregnancy guard as the bank (sex/age audience).
+  if (/pregnan/i.test(out.textEn) && !fitsPatient({ audience: PREGNANCY_AUDIENCE }, input.patient ?? {})) {
+    return fallback();
   }
 
   // generated: trust the LLM payload; surface it with source='generated' so the caller knows it skips TTS cache

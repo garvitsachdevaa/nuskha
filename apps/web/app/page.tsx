@@ -12,6 +12,9 @@ const ROLES = [
 ];
 
 export default function Home() {
+  // Key status and the phone simulator are demo/ops tools; never shown on a production front door.
+  const demo = process.env.DEMO_MODE !== 'false';
+  const roles = demo ? ROLES : ROLES.filter((r) => !r.href.startsWith('/dev/'));
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-8 p-6 sm:p-10">
       <header>
@@ -20,7 +23,7 @@ export default function Home() {
       </header>
 
       <nav className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {ROLES.map((r) => (
+        {roles.map((r) => (
           <Link
             key={r.href}
             href={r.href}
@@ -32,7 +35,7 @@ export default function Home() {
         ))}
       </nav>
 
-      <SystemStatus />
+      {demo && <SystemStatus />}
     </main>
   );
 }

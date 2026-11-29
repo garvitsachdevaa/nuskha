@@ -23,6 +23,8 @@ export type QuestionItem = {
   historyKey?: string;
   priority: number;
   choices?: string[];
+  /** Who may be asked. Unknown patient sex/age always passes (never hide a question on missing data). */
+  audience?: { sex?: 'FEMALE' | 'MALE'; minAge?: number; maxAge?: number };
 };
 
 type Bank = { category: string; version: string; questions: QuestionItem[] };
@@ -69,6 +71,19 @@ export type PlannedQuestion = {
 const MS_PER_MONTH = 30.5 * 24 * 60 * 60 * 1000;
 const monthsSince = (recordedAt: Date, now: Date) =>
   (now.getTime() - recordedAt.getTime()) / MS_PER_MONTH;
+
+export type PatientLite = { sex?: 'MALE' | 'FEMALE' | 'OTHER' | undefined; age?: number | undefined };
+
+/** A FEMALE-only question is skipped only for MALE (OTHER may be pregnant); age bounds apply when age is known. */
+export function fitsPatient(q: Pick<QuestionItem, 'audience'>, p: PatientLite): boolean {
+  const a = q.audience;
+  if (!a) return true;
+  if (a.sex === 'FEMALE' && p.sex === 'MALE') return false;
+  if (a.sex === 'MALE' && p.sex === 'FEMALE') return false;
+  if (p.age !== undefined && a.minAge !== undefined && p.age < a.minAge) return false;
+  if (p.age !== undefined && a.maxAge !== undefined && p.age > a.maxAge) return false;
+  return true;
+}
 
 /** Return (id, category) for every known bank question, useful for the LLM planner prompt. */
 export function flattenBanks(categories?: string[]): Array<QuestionItem & { category: string }> {
@@ -121,6 +136,7 @@ export function nextQuestion(args: {
   maxQuestions: number;
   historySkipMonths: number;
   now?: Date;
+  patient?: PatientLite;
 }): PlannedQuestion | null {
   if (args.asked.length >= args.maxQuestions) return null;
 
@@ -139,6 +155,7 @@ export function nextQuestion(args: {
   const now = args.now ?? new Date();
 
   for (const q of dedup) {
+    if (!fitsPatient(q, args.patient ?? {})) continue;
     if (asked.has(q.id)) continue;
 
     if (q.historyKey) {

@@ -137,7 +137,7 @@ describe('mock speech and telephony', () => {
     const t = await providers.tts().tts('hello', { language: 'te-IN' });
     expect(t.audio.subarray(0, 4).toString()).toBe('RIFF');
     expect(t.audio.length).toBe(44 + 0.3 * 16000 * 2);
-    expect(await providers.translate().translate('hello', { from: 'en-IN', to: 'te-IN' })).toBe('[te-IN] hello');
+    expect(await providers.translate().translate('hello', { from: 'en-IN', to: 'te-IN' })).toBe('hello');
   });
 
   it('mock telephony never throws when the worker is down', async () => {

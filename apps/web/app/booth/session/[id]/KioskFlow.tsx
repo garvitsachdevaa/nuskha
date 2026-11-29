@@ -89,10 +89,10 @@ export function KioskFlow({
       <TalkScreen
         sessionId={sessionId}
         voiceAvailable={voiceAvailable}
-        onStateChange={(next, emergencyFlag) => {
+        onStateChange={(next, emergencyFlag, teleManasFlag) => {
           setState(next);
           if (emergencyFlag) setEmergency(true);
-          setTeleManas(false);
+          setTeleManas(teleManasFlag);
         }}
       />
     );
