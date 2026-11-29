@@ -39,7 +39,8 @@
       "due": "लेनी है",
       "summaryNone": "आज आपको कोई दवा नहीं लेनी है।",
       "summary": "आज आपको {n} बार दवा लेनी है।",
-      "item": "{time} बजे: {medicines}।"
+      "item": "{time} बजे: {medicines}।",
+      "calling": "अभी कॉल आ रही है"
     },
     "history": {
       "title": "आपकी जाँचें",

@@ -12,6 +12,7 @@
     "db:migrate": "pnpm --filter @nuskha/db migrate",
     "db:seed": "pnpm --filter @nuskha/db seed",
     "db:seed:demo": "pnpm --filter @nuskha/db seed:demo",
+    "smoke": "tsx scripts/smoke.ts",
     "db:studio": "pnpm --filter @nuskha/db studio",
     "format": "prettier --write .",
     "up": "docker compose up --build",
@@ -22,6 +23,7 @@
     "@nuskha/db": "workspace:*",
     "@nuskha/domain": "workspace:*",
     "prettier": "^3.3.0",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"

@@ -1,7 +1,7 @@
 // Reset everything for a fresh demo run (G11):
 //   - deletes ALL rows and re-creates the G3 seed + radar warm-up (Kothapalli at 5 FEVER_RASH vs usual 3);
-//   - deletes per-visit files (voice recordings, uploaded reports, dictation); keeps the TTS cache
-//     (faster first prompts) and Dev's voice samples / A-B files.
+//   - deletes per-visit files (voice recordings, uploaded reports, dictation, signatures); keeps the TTS
+//     and translation caches (faster first prompts) and Dev's voice samples / A-B files.
 //
 //   Local:  pnpm db:seed:demo
 //   Docker: docker compose exec web pnpm --filter @nuskha/db seed:demo
@@ -12,7 +12,9 @@ import path from 'node:path';
 import { prisma } from './index';
 import { seedBase, wipeAll } from './seed-data';
 
-const VISIT_FOLDERS = ['utterances', 'reports', 'dictation', 'misc'];
+// Per-visit files written by the booth (audio), doctor app (dictations, signatures, voice-consent) and reports.
+// Kept: tts/ and i18n-cache/ (caches that make the demo faster), ab/ and samples/ (Dev's voice evidence).
+const VISIT_FOLDERS = ['audio', 'utterances', 'reports', 'dictations', 'signatures', 'voice-consent', 'misc'];
 
 async function main() {
   if (process.env.DEMO_MODE === 'false' && !process.argv.includes('--force')) {

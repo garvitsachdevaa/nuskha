@@ -1,0 +1,22 @@
+# Mock mode: every external service uses its mock (no keys, no network calls to vendors).
+# Use for the smoke test, or as the demo fallback if keys / credits / network fail:
+#
+#   docker compose -f docker-compose.yml -f docker/compose.mock.yml up --build
+#
+# Mock speech-to-text always hears MOCK_STT_TEXT; typed or tapped answers go through as-is.
+x-mock-env: &mock-env
+  STT_PROVIDER: mock
+  TTS_PROVIDER: mock
+  TRANSLATE_PROVIDER: mock
+  LLM_PROVIDER: mock
+  OCR_PROVIDER: mock
+  TELEPHONY_PROVIDER: simulator
+  DEVICE_PROVIDER: mock
+
+services:
+  migrate:
+    environment: *mock-env
+  web:
+    environment: *mock-env
+  worker:
+    environment: *mock-env

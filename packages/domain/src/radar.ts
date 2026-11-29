@@ -38,6 +38,10 @@ export const areaCodeOf = (e: { block: string | null; district: string }) => e.b
  * Record one anonymised radar event for a submitted case (called by Dev's booth submit route, D8).
  * If `sessionId` is given, RADAR consent is checked here too (R12): without it nothing is recorded
  * and null is returned. Unknown age → "unknown" band; unknown sex → OTHER; unknown cluster → OTHER.
+ *
+ * Detection then runs immediately for that district (pass `detect: false` to skip), so an outbreak
+ * alert appears the moment the case that tips it is submitted. The worker's 5-minute job is the backstop.
+ * A detection failure never fails the event write.
  */
 export async function recordRadarEvent(args: {
   boothId: string;
@@ -46,6 +50,7 @@ export async function recordRadarEvent(args: {
   sex: Sex | null | undefined;
   sessionId?: string;
   at?: Date;
+  detect?: boolean;
 }) {
   if (args.sessionId && !(await hasConsent({ sessionId: args.sessionId }, 'RADAR'))) return null;
   const cluster: RadarCluster = isRadarCluster(args.cluster) ? args.cluster : 'OTHER';
@@ -55,7 +60,7 @@ export async function recordRadarEvent(args: {
   });
   if (!booth) return null;
   const at = args.at ?? new Date();
-  return prisma.radarEvent.create({
+  const event = await prisma.radarEvent.create({
     data: {
       state: booth.state,
       district: booth.district,
@@ -68,6 +73,14 @@ export async function recordRadarEvent(args: {
       createdAt: at,
     },
   });
+  if (args.detect !== false) {
+    try {
+      await detectAlerts({ district: booth.district });
+    } catch (e) {
+      console.warn('[radar] immediate detection failed (worker job will retry):', e instanceof Error ? e.message : e);
+    }
+  }
+  return event;
 }
 
 /**
