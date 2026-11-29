@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import {
-  confirmAll,
   fetchConfirmation,
   postConfirmationVoice,
   type ConfirmationLine,
@@ -54,14 +53,8 @@ export function ConfirmationScreen({
     if (!lines) return;
     const i = idx + 1;
     if (i >= lines.length) {
-      // All lines accepted → confirm the whole thing.
-      setBusy(true);
-      const r = await confirmAll(sessionId);
-      setBusy(false);
-      if (!r.ok) {
-        setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-        return;
-      }
+      // All lines accepted — fire client-side only. KioskFlow collects the final
+      // consents (SHARE_DOCTOR etc.) next, then flips server state via confirmAll.
       onConfirmed();
       return;
     }
@@ -134,12 +127,9 @@ export function ConfirmationScreen({
         </BigButton>
         <button
           type="button"
-          onMouseDown={ptt.start}
-          onMouseUp={ptt.stop}
-          onTouchStart={(e) => { e.preventDefault(); ptt.start(); }}
-          onTouchEnd={(e) => { e.preventDefault(); ptt.stop(); }}
-          disabled={busy}
-          className={`rounded-2xl px-8 py-6 text-3xl font-bold shadow-md focus:outline-none focus:ring-4 ${
+          onClick={ptt.toggle}
+          disabled={busy || ptt.status === 'starting' || ptt.status === 'stopping'}
+          className={`rounded-2xl px-8 py-6 text-3xl font-bold shadow-md focus:outline-none focus:ring-4 disabled:opacity-60 ${
             ptt.status === 'recording'
               ? 'bg-red-600 text-white animate-pulse ring-red-300'
               : 'bg-amber-500 text-white hover:bg-amber-600 ring-amber-300'

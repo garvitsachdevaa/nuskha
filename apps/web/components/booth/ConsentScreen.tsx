@@ -1,18 +1,16 @@
 'use client';
 import { useState } from 'react';
-import { postConsent, type ConsentType } from './api';
+import { postConsent } from './api';
 import { useBoothI18n } from './i18n-context';
 import { BigButton, BilingualPrompt } from './ui';
 import { EN_MESSAGES as en } from '@nuskha/i18n';
 
-// Mandatory first, then optional. Each step shows the exact text the patient agreed to (R12).
-const FLOW: { type: ConsentType; required: boolean }[] = [
-  { type: 'DATA', required: true },
-  { type: 'SHARE_DOCTOR', required: true },
-  { type: 'CALLS', required: false },
-  { type: 'RADAR', required: false },
-];
-
+/**
+ * Start-of-session consent (R12). We now collect ONLY `DATA` here — the smallest
+ * mandatory consent needed to process speech. SHARE_DOCTOR / CALLS / RADAR / VIDEO
+ * are collected by FinalConsentScreen just before the case is submitted. This saves
+ * a sick patient from tapping four screens before describing their problem.
+ */
 export function ConsentScreen({
   sessionId,
   onDone,
@@ -23,20 +21,18 @@ export function ConsentScreen({
   onEnded: () => void;
 }) {
   const i18n = useBoothI18n();
-  const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const cur = FLOW[step]!;
   const patientText =
-    (i18n.tree.consent as Record<string, Record<string, string> | undefined>)[cur.type]?.v1 ??
-    en.consent[cur.type].v1;
-  const englishText = en.consent[cur.type].v1;
+    (i18n.tree.consent as Record<string, Record<string, string> | undefined>)['DATA']?.v1 ??
+    en.consent.DATA.v1;
+  const englishText = en.consent.DATA.v1;
 
   async function respond(granted: boolean) {
     setBusy(true);
     setError(null);
-    const r = await postConsent(sessionId, { type: cur.type, granted, capturedVia: 'BUTTON' });
+    const r = await postConsent(sessionId, { type: 'DATA', granted, capturedVia: 'BUTTON' });
     setBusy(false);
     if (!r.ok) {
       setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
@@ -46,17 +42,7 @@ export function ConsentScreen({
       onEnded();
       return;
     }
-    if (
-      r.data.granted?.DATA &&
-      r.data.granted?.SHARE_DOCTOR &&
-      step >= FLOW.findIndex((f) => f.type === 'SHARE_DOCTOR')
-    ) {
-      if (step < FLOW.length - 1) setStep(step + 1);
-      else onDone();
-      return;
-    }
-    if (step < FLOW.length - 1) setStep(step + 1);
-    else onDone();
+    onDone();
   }
 
   return (
@@ -71,9 +57,7 @@ export function ConsentScreen({
         </BigButton>
       </div>
       <p className="text-sm text-neutral-500">
-        Step {step + 1} / {FLOW.length} · {cur.type}
-        {cur.required ? ' (required)' : ' (optional)'}
-        {i18n.source === 'translated' ? ' · auto-translated' : ''}
+        DATA (required){i18n.source === 'translated' ? ' · auto-translated' : ''}
       </p>
       {error ? <p className="text-lg text-red-600">{error}</p> : null}
     </main>

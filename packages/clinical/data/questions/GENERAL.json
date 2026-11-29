@@ -1,13 +1,16 @@
 {
-  "version": "0.2-demo-NOT-clinically-validated",
+  "version": "0.3-demo-NOT-clinically-validated",
   "category": "GENERAL",
   "questions": [
-    { "id": "drug_allergy", "textEn": "Are you allergic to any medicine?", "answerType": "YES_NO", "historyKey": "ALLERGY:drug", "priority": 5 },
-    { "id": "current_medicines", "textEn": "Are you taking any regular medicines right now?", "answerType": "YES_NO", "priority": 5 },
-    { "id": "pregnant_check", "textEn": "Could you be pregnant right now?", "answerType": "YES_NO", "priority": 5 },
-    { "id": "alcohol_use", "textEn": "Do you drink alcohol regularly?", "answerType": "YES_NO", "historyKey": "HABIT:alcohol", "priority": 6 },
+    { "id": "drug_allergy_specific", "textEn": "Are you allergic to any specific medicine, like penicillin, sulfa drugs, or aspirin?", "answerType": "YES_NO", "historyKey": "ALLERGY:drug", "priority": 5 },
+    { "id": "drug_allergy_which", "textEn": "Which medicine are you allergic to? Please say the name.", "answerType": "TEXT", "priority": 5, "asksAfter": "drug_allergy_specific" },
+    { "id": "current_bp_meds", "textEn": "Do you take any medicine for blood pressure?", "answerType": "YES_NO", "historyKey": "MEDICATION:bp", "priority": 5 },
+    { "id": "current_diabetes_meds", "textEn": "Do you take any medicine or insulin for sugar (diabetes)?", "answerType": "YES_NO", "historyKey": "MEDICATION:diabetes", "priority": 5 },
+    { "id": "current_other_meds", "textEn": "Are you taking any other regular medicine right now? If yes, please say the name.", "answerType": "TEXT", "priority": 6 },
+    { "id": "pregnant_check", "textEn": "Could you be pregnant right now?", "answerType": "YES_NO", "priority": 5, "requiresSex": "FEMALE", "ageMin": 12, "ageMax": 55 },
+    { "id": "alcohol_use", "textEn": "Do you drink alcohol more than three times a week?", "answerType": "YES_NO", "historyKey": "HABIT:alcohol", "priority": 6 },
     { "id": "symptom_duration_days", "textEn": "How many days have you had this problem?", "answerType": "NUMBER", "priority": 6 },
-    { "id": "appetite_change", "textEn": "Is your appetite less than usual?", "answerType": "YES_NO", "priority": 7 },
-    { "id": "sleep_change", "textEn": "Is your sleep disturbed because of this?", "answerType": "YES_NO", "priority": 7 }
+    { "id": "appetite_change", "textEn": "Is your appetite much less than usual for the last few days?", "answerType": "YES_NO", "priority": 7 },
+    { "id": "sleep_change", "textEn": "Is your sleep disturbed because of this problem?", "answerType": "YES_NO", "priority": 7 }
   ]
 }

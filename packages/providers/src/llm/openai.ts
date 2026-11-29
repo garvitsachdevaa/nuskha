@@ -6,7 +6,9 @@ let cached: OpenAI | null = null;
 function client() {
   // Created lazily so a missing key never crashes startup; requireKey throws KeyNotSetError at call time.
   const apiKey = requireKey('OPENAI_API_KEY', 'AI assistant');
-  if (!cached) cached = new OpenAI({ apiKey });
+  // Optional OpenAI-compatible proxy (Braintrust, OpenRouter, Azure, LiteLLM, …). Default: openai.com.
+  const baseURL = process.env.OPENAI_BASE_URL?.trim() || undefined;
+  if (!cached) cached = new OpenAI({ apiKey, ...(baseURL ? { baseURL } : {}) });
   return cached;
 }
 

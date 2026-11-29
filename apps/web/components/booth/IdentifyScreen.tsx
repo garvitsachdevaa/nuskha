@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { postIdentify } from './api';
+import { postIdentify, postVoiceDigits } from './api';
 import { useBoothText } from './i18n-context';
+import { usePushToTalk } from './usePushToTalk';
 import { BigButton, BilingualPrompt } from './ui';
 
 type Step = 'phone' | 'name' | 'age' | 'forWhom' | 'confirm';
@@ -32,6 +33,31 @@ export function IdentifyScreen({
   const readback = useBoothText('booth.identify.readback', { value: `${name}, ${age}` });
   const tapYes = useBoothText('booth.tapYes');
   const tapNo = useBoothText('booth.tapNo');
+
+  // Voice digits for phone/age — patient speaks, Sarvam STT, digit parsed, field filled.
+  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
+  const ptt = usePushToTalk({
+    onAudio: async (blob) => {
+      setBusy(true);
+      setVoiceTranscript(null);
+      const r = await postVoiceDigits(sessionId, blob);
+      setBusy(false);
+      if (!r.ok) {
+        setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
+        return;
+      }
+      setVoiceTranscript(r.data.transcript);
+      if (!r.data.digits) {
+        setError(`Could not understand digits — heard: "${r.data.transcript.slice(0, 60)}"`);
+        return;
+      }
+      if (step === 'phone') {
+        setPhone(r.data.digits.slice(0, 10));
+      } else if (step === 'age') {
+        setAge(r.data.digits.slice(0, 3));
+      }
+    },
+  });
 
   function keyTap(d: string) {
     if (step === 'phone' && phone.length < 10) setPhone(phone + d);
@@ -115,11 +141,26 @@ export function IdentifyScreen({
 
   if (step === 'phone') {
     return (
-      <main className="mx-auto flex min-h-[80vh] w-full max-w-md flex-col items-center gap-8 p-8">
+      <main className="mx-auto flex min-h-[80vh] w-full max-w-md flex-col items-center gap-6 p-8">
         <BilingualPrompt primary={phonePrompt} english="Patient's phone number" />
         <div className="w-full rounded-2xl border border-neutral-200 bg-white px-8 py-6 text-center font-mono text-5xl tracking-widest">
           {phone || '—'}
         </div>
+        <button
+          type="button"
+          onClick={ptt.toggle}
+          disabled={busy || ptt.status === 'starting' || ptt.status === 'stopping'}
+          className={`w-full rounded-2xl px-6 py-4 text-xl font-semibold shadow focus:outline-none focus:ring-4 disabled:opacity-50 ${
+            ptt.status === 'recording'
+              ? 'bg-red-600 text-white animate-pulse ring-red-300'
+              : 'bg-blue-600 text-white hover:bg-blue-700 ring-blue-300'
+          }`}
+        >
+          {ptt.status === 'recording' ? '⏹ Stop and submit digits' : '🎤 Speak the number'}
+        </button>
+        {voiceTranscript ? (
+          <p className="text-sm text-neutral-500">Heard: "{voiceTranscript}"</p>
+        ) : null}
         <div className="grid w-full grid-cols-3 gap-3">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
             <BigButton key={d} onClick={() => keyTap(d)} variant="ghost">

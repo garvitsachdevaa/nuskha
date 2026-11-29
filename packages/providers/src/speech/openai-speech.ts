@@ -7,7 +7,9 @@ import { toWav16k } from './audio';
 let cached: OpenAI | null = null;
 function client(): OpenAI {
   const apiKey = requireKey('OPENAI_API_KEY', 'OpenAI speech');
-  if (!cached) cached = new OpenAI({ apiKey });
+  // Optional OpenAI-compatible proxy base URL (Braintrust, OpenRouter, Azure, …).
+  const baseURL = process.env.OPENAI_BASE_URL?.trim() || undefined;
+  if (!cached) cached = new OpenAI({ apiKey, ...(baseURL ? { baseURL } : {}) });
   return cached;
 }
 

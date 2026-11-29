@@ -125,21 +125,22 @@ export function TalkScreen({
         <div className="flex flex-col items-center gap-3">
           <button
             type="button"
-            onMouseDown={ptt.start}
-            onMouseUp={ptt.stop}
-            onTouchStart={(e) => { e.preventDefault(); ptt.start(); }}
-            onTouchEnd={(e) => { e.preventDefault(); ptt.stop(); }}
-            disabled={busy}
-            className={`h-44 w-44 rounded-full border-8 text-2xl font-bold shadow-xl focus:outline-none focus:ring-8 ${
+            onClick={ptt.toggle}
+            disabled={busy || ptt.status === 'starting' || ptt.status === 'stopping'}
+            className={`h-44 w-44 rounded-full border-8 text-2xl font-bold shadow-xl focus:outline-none focus:ring-8 disabled:opacity-60 ${
               ptt.status === 'recording'
                 ? 'bg-red-600 border-red-200 text-white animate-pulse'
                 : 'bg-blue-600 border-blue-200 text-white hover:bg-blue-700'
             }`}
           >
-            🎤
+            {ptt.status === 'recording' ? '⏹' : '🎤'}
           </button>
           <p className="text-xl text-neutral-700">
-            {ptt.status === 'recording' ? listening : pressAndSpeak}
+            {ptt.status === 'recording'
+              ? listening
+              : ptt.status === 'starting'
+                ? pleaseWait
+                : pressAndSpeak}
           </p>
           {ptt.error ? <p className="text-red-600">{ptt.error}</p> : null}
         </div>

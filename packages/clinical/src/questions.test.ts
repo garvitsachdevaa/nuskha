@@ -91,7 +91,7 @@ describe('nextQuestion', () => {
         now: NOW,
       });
       if (!q) break;
-      if (q.id === 'drug_allergy' || q.id === 'current_medicines') saw = true;
+      if (q.id === 'drug_allergy_specific' || q.id.startsWith('current_')) saw = true;
       asked.push(q.id);
     }
     expect(saw).toBe(true);
@@ -128,14 +128,17 @@ describe('nextQuestion', () => {
       'cardiac_history', 'pain_on_exertion', 'bp_history', 'diabetes_history',
       'pain_rest_relief', 'pain_duration_min', 'palpitations', 'ankle_swelling',
       'tobacco', 'cholesterol_history', 'family_heart', 'sleep_breathless',
-      // GENERAL (auto-appended)
-      'drug_allergy', 'current_medicines', 'pregnant_check', 'alcohol_use',
+      // GENERAL (auto-appended) — pregnant_check filtered by MALE patient below
+      'drug_allergy_specific', 'drug_allergy_which',
+      'current_bp_meds', 'current_diabetes_meds', 'current_other_meds',
+      'alcohol_use',
       'symptom_duration_days', 'appetite_change', 'sleep_change',
     ];
     const q = nextQuestion({
       categories: ['CARDIAC'],
       asked,
       history: [],
+      patient: { sex: 'MALE', age: 40 },
       maxQuestions: 100,
       historySkipMonths: 12,
       now: NOW,

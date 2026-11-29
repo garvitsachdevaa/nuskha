@@ -23,7 +23,36 @@ export type QuestionItem = {
   historyKey?: string;
   priority: number;
   choices?: string[];
+  /** Only ask when the patient's sex matches (prevents "are you pregnant?" to males). */
+  requiresSex?: 'MALE' | 'FEMALE';
+  /** Inclusive age guard. Keeps gynae / paediatric specifics out of the wrong flow. */
+  ageMin?: number;
+  ageMax?: number;
+  /**
+   * Only ask after a specific question has been asked AND answered YES. Used for
+   * chained follow-ups ("which medicine?" after "allergic to any medicine?").
+   */
+  asksAfter?: string;
 };
+
+export type PatientContext = {
+  sex?: 'MALE' | 'FEMALE' | 'OTHER';
+  age?: number;
+  /** Ids the patient has answered YES to (for `asksAfter` chains). */
+  yesAnswers?: string[];
+};
+
+/** Guard that applies on EVERY question before it can be offered. */
+export function isApplicable(
+  q: QuestionItem,
+  patient: PatientContext | undefined,
+): boolean {
+  if (q.requiresSex && patient?.sex && q.requiresSex !== patient.sex) return false;
+  if (q.ageMin !== undefined && patient?.age !== undefined && patient.age < q.ageMin) return false;
+  if (q.ageMax !== undefined && patient?.age !== undefined && patient.age > q.ageMax) return false;
+  if (q.asksAfter && !(patient?.yesAnswers ?? []).includes(q.asksAfter)) return false;
+  return true;
+}
 
 type Bank = { category: string; version: string; questions: QuestionItem[] };
 
@@ -71,7 +100,10 @@ const monthsSince = (recordedAt: Date, now: Date) =>
   (now.getTime() - recordedAt.getTime()) / MS_PER_MONTH;
 
 /** Return (id, category) for every known bank question, useful for the LLM planner prompt. */
-export function flattenBanks(categories?: string[]): Array<QuestionItem & { category: string }> {
+export function flattenBanks(
+  categories?: string[],
+  patient?: PatientContext,
+): Array<QuestionItem & { category: string }> {
   const chosen = categories && categories.length ? categories : KNOWN_CATEGORIES;
   const seen = new Set<string>();
   const out: Array<QuestionItem & { category: string }> = [];
@@ -80,6 +112,7 @@ export function flattenBanks(categories?: string[]): Array<QuestionItem & { cate
     if (!bank) continue;
     for (const q of bank.questions) {
       if (seen.has(q.id)) continue;
+      if (!isApplicable(q, patient)) continue;
       seen.add(q.id);
       out.push({ ...q, category: cat });
     }
@@ -120,6 +153,7 @@ export function nextQuestion(args: {
   history: HistoryLite[];
   maxQuestions: number;
   historySkipMonths: number;
+  patient?: PatientContext;
   now?: Date;
 }): PlannedQuestion | null {
   if (args.asked.length >= args.maxQuestions) return null;
@@ -131,6 +165,7 @@ export function nextQuestion(args: {
   const dedup: Array<QuestionItem & { category: string }> = [];
   for (const q of ordered) {
     if (seen.has(q.id)) continue;
+    if (!isApplicable(q, args.patient)) continue;
     seen.add(q.id);
     dedup.push(q);
   }

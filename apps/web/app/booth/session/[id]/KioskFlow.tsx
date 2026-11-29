@@ -4,6 +4,7 @@ import type { LangCode } from '@nuskha/contracts';
 import { ConfirmationScreen } from '@/components/booth/ConfirmationScreen';
 import { ConsentScreen } from '@/components/booth/ConsentScreen';
 import { EmergencyScreen } from '@/components/booth/EmergencyScreen';
+import { FinalConsentScreen } from '@/components/booth/FinalConsentScreen';
 import { IdentifyScreen } from '@/components/booth/IdentifyScreen';
 import { LanguagePicker } from '@/components/booth/LanguagePicker';
 import { OperatorPanel } from '@/components/booth/OperatorPanel';
@@ -11,7 +12,7 @@ import { ReportScreen } from '@/components/booth/ReportScreen';
 import { TalkScreen } from '@/components/booth/TalkScreen';
 import { VitalsScreen } from '@/components/booth/VitalsScreen';
 import { WaitingScreen } from '@/components/booth/WaitingScreen';
-import { fetchStatus, hasSpeechKey } from '@/components/booth/api';
+import { confirmAll, fetchStatus, hasSpeechKey } from '@/components/booth/api';
 import { BoothI18nProvider } from '@/components/booth/i18n-context';
 
 export function KioskFlow({
@@ -28,6 +29,8 @@ export function KioskFlow({
   const [emergency, setEmergency] = useState(false);
   const [teleManas, setTeleManas] = useState(false);
   const [voiceAvailable, setVoiceAvailable] = useState(true);
+  // Client-side gate between CONFIRMATION and CASE_SUBMITTED: the final consent sheet.
+  const [finalConsentPending, setFinalConsentPending] = useState(false);
 
   useEffect(() => {
     void fetchStatus().then((r) => {
@@ -109,12 +112,34 @@ export function KioskFlow({
       <ReportScreen sessionId={sessionId} onDone={() => setState('CONFIRMATION')} />
     );
   } else if (state === 'CONFIRMATION') {
-    body = (
-      <ConfirmationScreen
-        sessionId={sessionId}
-        onConfirmed={() => setState('CASE_SUBMITTED')}
-      />
-    );
+    if (finalConsentPending) {
+      body = (
+        <FinalConsentScreen
+          sessionId={sessionId}
+          onDone={async () => {
+            // Server state is still CONFIRMATION; move it to CASE_SUBMITTED now
+            // that all mandatory consents (DATA + SHARE_DOCTOR) are in.
+            const r = await confirmAll(sessionId);
+            setFinalConsentPending(false);
+            if (r.ok) setState('CASE_SUBMITTED');
+            else console.warn('confirmAll failed', r);
+          }}
+          onShareRefused={() => {
+            // Patient refused to share with a doctor → no routing possible.
+            // End the session client-side; operator closes via panel.
+            setFinalConsentPending(false);
+            setState('END');
+          }}
+        />
+      );
+    } else {
+      body = (
+        <ConfirmationScreen
+          sessionId={sessionId}
+          onConfirmed={() => setFinalConsentPending(true)}
+        />
+      );
+    }
   } else if (
     state === 'CASE_SUBMITTED' ||
     state === 'WAITING_FOR_DOCTOR' ||
