@@ -9,7 +9,7 @@ export type QueueItem = {
   status: string;
   chiefComplaint: string;
   specialtyRequired: string;
-  patient: { firstName: string; age: number };
+  patient: { firstName: string; age: number; sex: string; language: string };
   boothName: string;
   assignedAt: string | null;
   slaDueAt: string | null;

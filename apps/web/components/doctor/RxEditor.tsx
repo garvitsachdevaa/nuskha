@@ -1,6 +1,21 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BadgeCheck, Ban, Circle, CircleCheck, Eye, Keyboard, PenLine, PencilLine, Plus, Printer, Trash2, TriangleAlert, Video, X } from 'lucide-react';
+import { langMeta } from '@nuskha/i18n/lang-meta';
 import { KeyNotSet } from '@/components/KeyNotSet';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/controls';
+import { Field, Input, Textarea } from '@/components/ui/input';
+import { toast } from '@/components/ui/toaster';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { Afternoon, Morning, Night } from '@/components/shared/pictograms';
+import { SkeletonRows } from '@/components/shared/states';
+import { Callout, StatusPill } from '@/components/shared/status';
+import { Stepper } from '@/components/shared/Stepper';
+import { fmtDateTime } from '@/lib/fmt';
+import { cn } from '@/lib/cn';
 import { fetchJson, type FetchJsonResult } from '@/lib/fetchJson';
 import type { KeyNotice, MedicineOption, RxCheck, RxItemView, RxView, SignBlocker } from './types';
 import { getJson, sendJson } from './api';
@@ -135,6 +150,8 @@ export function RxEditor({
   const [blockers, setBlockers] = useState<SignBlocker[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [videoStub, setVideoStub] = useState(false);
+  const [btChecked, setBtChecked] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const revision = useRef(0);
 
   const apply = useCallback((view: RxView | null) => {
@@ -160,6 +177,7 @@ export function RxEditor({
     setForm((f) => (f ? fn(f) : f));
     setDirty(true);
     setBlockers([]);
+    setBtChecked(false); // any change invalidates the back-translation check
     revision.current++;
   };
   const editRow = (key: string, patch: Partial<Row>) =>
@@ -269,96 +287,102 @@ export function RxEditor({
 
   const llmMissing = keyNotices.length > 0;
   const signed = rx?.status === 'SIGNED';
-  // Client mirror of the server's sign blockers, so Sign is never a button that fails.
-  // The server still enforces every blocker (R10 per-row checks included).
-  const pending: string[] =
+  const needsBackTranslationCheck = !!rx?.preview?.backTranslation && !rx.previewStale && !dirty;
+  // Client mirror of the server's sign blockers + the back-translation tick, so Sign is never a button
+  // that fails. The server still enforces every blocker (R10 per-row checks included).
+  const checklist: { label: string; done: boolean }[] =
     !rx || !form
       ? []
       : [
-          ...(form.rows.length === 0 ? [BLOCKER_TEXT.NO_ITEMS!] : []),
-          ...(form.rows.some((r) => !r.confirmedByDoctor) ? [BLOCKER_TEXT.ROW_NOT_CONFIRMED!] : []),
-          ...(!rx.doctor.hasSignature ? [BLOCKER_TEXT.NO_SIGNATURE!] : []),
-          ...(!rx.preview ? [BLOCKER_TEXT.NO_PREVIEW!] : rx.previewStale || dirty ? [BLOCKER_TEXT.PREVIEW_STALE!] : []),
+          { label: 'At least one medicine', done: form.rows.length > 0 },
+          { label: 'Every row confirmed', done: form.rows.length > 0 && form.rows.every((r) => r.confirmedByDoctor) },
+          { label: 'Patient instructions previewed', done: !!rx.preview && !rx.previewStale && !dirty },
+          ...(rx.preview?.backTranslation ? [{ label: 'Back-translation checked', done: btChecked && needsBackTranslationCheck }] : []),
+          { label: 'Signature on file', done: rx.doctor.hasSignature },
         ];
+  const ready = checklist.length > 0 && checklist.every((c) => c.done);
+  const step = !rx ? 0 : signed ? 3 : rx.preview && !rx.previewStale && !dirty ? 2 : 1;
+
+  const requestClose = () => {
+    if (dirty && !signed) setConfirmClose(true);
+    else onClose();
+  };
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-gray-50" role="dialog" aria-label="Prescription editor">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-white px-4 py-3">
-        <div>
-          <h2 className="text-lg font-bold">Prescription {signed ? '· signed' : rx ? '· draft' : ''}</h2>
+    <div className="flex h-full flex-col bg-background" aria-label="Prescription editor">
+      <header className="flex flex-col gap-3 border-b border-border bg-card px-5 py-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-h3 font-semibold">Prescription</h2>
+          {signed ? <StatusPill tone="success" icon={BadgeCheck}>Signed</StatusPill> : rx ? <StatusPill tone="info">Draft</StatusPill> : null}
           {rx && (
-            <p className="text-xs text-gray-600">
-              Consult: {rx.consultMode.replace('_', ' ').toLowerCase()} · {rx.isFirstConsult ? 'first consult' : 'follow-up'} · rules {rx.rulesVersion}
-            </p>
+            <span className="text-small text-secondary-foreground">
+              {rx.consultMode.replace('_', ' ').toLowerCase()} consult · {rx.isFirstConsult ? 'first consult' : 'follow-up'} · rules {rx.rulesVersion}
+            </span>
           )}
+          <div className="ms-auto flex items-center gap-2">
+            {busy && <span className="text-small text-secondary-foreground">{busy}</span>}
+            {dirty && !busy && <span className="text-small text-priority">Unsaved changes</span>}
+            <Button variant="ghost" size="icon" onClick={requestClose} aria-label="Close prescription">
+              <X />
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {busy && <span className="text-sm text-gray-600">{busy}</span>}
-          {dirty && !busy && <span className="text-xs text-amber-700">Unsaved changes</span>}
-          <button onClick={onClose} className="rounded border px-3 py-1 text-sm hover:bg-gray-100">
-            Close
-          </button>
-        </div>
+        <Stepper steps={[{ label: 'Dictate' }, { label: 'Review' }, { label: 'Preview' }, { label: 'Sign' }]} current={step} />
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-5xl space-y-4 p-4">
-          {error && <p className="rounded border border-red-300 bg-red-50 p-2 text-sm text-red-800">{error}</p>}
+        <div className="flex flex-col gap-4 p-5">
+          {error && <Callout tone="critical">{error}</Callout>}
           {keyNotices.map((n) => (
             <KeyNotSet key={n.key} keyName={n.key} feature={`${n.feature}: dictation is unavailable, enter the prescription manually`} />
           ))}
           {videoStub && (
-            <p className="rounded border border-blue-300 bg-blue-50 p-2 text-sm text-blue-900">
-              🎥 Consult mode is now <b>video</b> (video window bottom-right); prescribing checks were re-run for video.
-            </p>
+            <Callout tone="info" icon={Video} title="Consult mode is now video">
+              Prescribing checks were re-run for video.
+            </Callout>
           )}
 
-          {!loaded && <p className="text-gray-500">Loading…</p>}
+          {!loaded && <SkeletonRows rows={4} />}
 
           {loaded && !rx && (
-            <section className="space-y-4 rounded-lg border bg-white p-6">
-              <p className="text-gray-700">Say the medicines once, the way you would write them. Mixed Hindi/English is fine.</p>
-              {!llmMissing && <DictateButton onAudio={(b) => void dictateAudio(b)} disabled={!!busy} />}
-              <div className="flex flex-wrap gap-3 text-sm">
-                {!llmMissing && (
-                  <button onClick={() => setShowTyped((s) => !s)} className="text-blue-700 hover:underline">
-                    Type the dictation instead
-                  </button>
-                )}
-                <button onClick={() => void startManual()} className="text-blue-700 hover:underline" disabled={!!busy}>
-                  Enter manually (no AI)
-                </button>
-              </div>
-              {showTyped && (
-                <div className="space-y-2">
-                  <textarea
-                    value={typed}
-                    onChange={(e) => setTyped(e.target.value)}
-                    rows={4}
-                    className="w-full rounded border p-2 text-sm"
-                    placeholder="e.g. Pan 40 ek tablet subah khane se pehle 14 din. Agar Pan na mile to Pantocid. Tel aur masala kam."
-                  />
-                  <button onClick={() => void dictateText()} disabled={!!busy || !typed.trim()} className="rounded bg-blue-700 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50">
-                    Make draft
-                  </button>
+            <Card>
+              <CardContent className="flex flex-col gap-4 pt-5">
+                <p className="text-body">Say the medicines once, the way you would write them. Mixed Hindi and English is fine.</p>
+                {!llmMissing && <DictateButton onAudio={(b) => void dictateAudio(b)} disabled={!!busy} />}
+                <div className="flex flex-wrap gap-2">
+                  {!llmMissing && (
+                    <Button variant="secondary" size="sm" onClick={() => setShowTyped((s) => !s)}>
+                      <Keyboard aria-hidden /> Type the dictation instead
+                    </Button>
+                  )}
+                  <Button variant="secondary" size="sm" onClick={() => void startManual()} disabled={!!busy}>
+                    <PencilLine aria-hidden /> Enter manually (no AI)
+                  </Button>
                 </div>
-              )}
-            </section>
+                {showTyped && (
+                  <div className="flex flex-col gap-2">
+                    <Textarea value={typed} onChange={(e) => setTyped(e.target.value)} rows={4} placeholder="e.g. Pan 40 ek tablet subah khane se pehle 14 din. Agar Pan na mile to Pantocid. Tel aur masala kam." />
+                    <Button className="self-start" onClick={() => void dictateText()} disabled={!typed.trim()} loading={!!busy}>
+                      Make draft
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           )}
 
           {rx && form && (
             <>
               {rx.dictationText && (
-                <details className="rounded border bg-white p-3 text-sm">
+                <details className="rounded-lg border border-border bg-card p-3 text-small">
                   <summary className="cursor-pointer font-semibold">What you dictated</summary>
-                  <p className="mt-2 whitespace-pre-wrap text-gray-700">{rx.dictationText}</p>
+                  <p className="mt-2 whitespace-pre-wrap">{rx.dictationText}</p>
                   {rx.dictationAudioUrl && <audio controls src={rx.dictationAudioUrl} className="mt-2 w-full" />}
                 </details>
               )}
               {(rx.dropped.length > 0 || rx.droppedAlternatives.length > 0) && (
-                <div className="rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
-                  <p className="font-semibold">Removed because they were not in your dictation:</p>
-                  <ul className="list-disc pl-5">
+                <Callout tone="warning" title="Removed because they were not in your dictation">
+                  <ul className="list-disc ps-5">
                     {rx.dropped.map((d, i) => (
                       <li key={`d${i}`}>{d.name}</li>
                     ))}
@@ -368,11 +392,12 @@ export function RxEditor({
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-1 text-xs">Add them by hand if you meant them.</p>
-                </div>
+                  <p className="mt-1 text-small">Add them by hand if you meant them.</p>
+                </Callout>
               )}
 
-              <section className="space-y-3">
+              <section className="flex flex-col gap-3">
+                <h3 className="text-title font-semibold">Medicines</h3>
                 {form.rows.map((row) => (
                   <RxRow
                     key={row.key}
@@ -381,12 +406,20 @@ export function RxEditor({
                     dirty={dirty}
                     disabled={signed}
                     onChange={(p) => editRow(row.key, p)}
-                    onRemove={() => edit((f) => ({ ...f, rows: f.rows.filter((r) => r.key !== row.key) }))}
+                    onRemove={() => {
+                      const removed = row;
+                      edit((f) => ({ ...f, rows: f.rows.filter((r) => r.key !== row.key) }));
+                      toast(`Removed ${removed.medicineGeneric || 'row'}`, {
+                        action: { label: 'Undo', onClick: () => edit((f) => ({ ...f, rows: [...f.rows, removed] })) },
+                      });
+                    }}
                     onStartVideo={() => void startVideo()}
                   />
                 ))}
                 {!signed && (
-                  <button
+                  <Button
+                    variant="secondary"
+                    className="self-start border-dashed"
                     onClick={() =>
                       edit((f) => ({
                         ...f,
@@ -396,65 +429,72 @@ export function RxEditor({
                         ],
                       }))
                     }
-                    className="rounded border border-dashed bg-white px-3 py-2 text-sm hover:bg-gray-50"
                   >
-                    + Add medicine
-                  </button>
+                    <Plus aria-hidden /> Add medicine
+                  </Button>
                 )}
               </section>
 
-              <section className="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-2">
-                <label className="text-sm">
-                  <span className="font-semibold">Provisional diagnosis</span> <span className="text-xs text-gray-500">(your wording; printed for the record)</span>
-                  <input disabled={signed} value={form.provisionalDiagnosis} onChange={(e) => edit((f) => ({ ...f, provisionalDiagnosis: e.target.value }))} className="mt-1 w-full rounded border px-2 py-1" />
-                </label>
-                <label className="text-sm">
-                  <span className="font-semibold">Follow-up after (days)</span>
-                  <input disabled={signed} type="number" min={1} max={365} value={form.followUpDays} onChange={(e) => edit((f) => ({ ...f, followUpDays: e.target.value }))} className="mt-1 w-32 rounded border px-2 py-1" />
-                </label>
-                <label className="text-sm md:col-span-2">
-                  <span className="font-semibold">Advice</span>
-                  <textarea disabled={signed} rows={2} value={form.adviceEn} onChange={(e) => edit((f) => ({ ...f, adviceEn: e.target.value }))} className="mt-1 w-full rounded border px-2 py-1" />
-                </label>
-                <div className="text-sm md:col-span-2">
-                  <span className="font-semibold">Danger signs (come back immediately if…)</span>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {form.dangerSigns.map((d) => (
-                      <span key={d} className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-800">
-                        {d}
-                        {!signed && (
-                          <button aria-label={`Remove ${d}`} onClick={() => edit((f) => ({ ...f, dangerSigns: f.dangerSigns.filter((x) => x !== d) }))}>
-                            ✕
-                          </button>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-                  {!signed && (
-                    <select
-                      value=""
-                      onChange={(e) => e.target.value && edit((f) => ({ ...f, dangerSigns: [...new Set([...f.dangerSigns, e.target.value])] }))}
-                      className="mt-2 rounded border px-2 py-1 text-sm"
-                    >
-                      <option value="">+ Add a common danger sign…</option>
-                      {COMMON_DANGER_SIGNS.filter((d) => !form.dangerSigns.includes(d)).map((d) => (
-                        <option key={d} value={d}>
+              <Card>
+                <CardContent className="grid gap-4 pt-5 md:grid-cols-2">
+                  <Field id="rx-dx" label="Provisional diagnosis" hint="Your wording; printed for the record">
+                    <Input disabled={signed} value={form.provisionalDiagnosis} onChange={(e) => edit((f) => ({ ...f, provisionalDiagnosis: e.target.value }))} />
+                  </Field>
+                  <Field id="rx-fu" label="Follow-up after (days)">
+                    <Input disabled={signed} type="number" min={1} max={365} value={form.followUpDays} onChange={(e) => edit((f) => ({ ...f, followUpDays: e.target.value }))} className="w-32" />
+                  </Field>
+                  <Field id="rx-advice" label="Advice" className="md:col-span-2">
+                    <Textarea disabled={signed} rows={2} value={form.adviceEn} onChange={(e) => edit((f) => ({ ...f, adviceEn: e.target.value }))} />
+                  </Field>
+                  <div className="flex flex-col gap-2 md:col-span-2">
+                    <span className="text-small font-medium">Danger signs (come back or call 108 immediately if…)</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {form.dangerSigns.length === 0 && <span className="text-small text-muted-foreground">None added yet.</span>}
+                      {form.dangerSigns.map((d) => (
+                        <Badge key={d} tone="emergency" className="border-emergency-border bg-emergency-bg text-emergency">
+                          <TriangleAlert aria-hidden />
                           {d}
-                        </option>
+                          {!signed && (
+                            <button
+                              aria-label={`Remove ${d}`}
+                              className="ms-0.5"
+                              onClick={() => {
+                                edit((f) => ({ ...f, dangerSigns: f.dangerSigns.filter((x) => x !== d) }));
+                                toast(`Removed danger sign`, { action: { label: 'Undo', onClick: () => edit((f) => ({ ...f, dangerSigns: [...f.dangerSigns, d] })) } });
+                              }}
+                            >
+                              <X className="size-3" />
+                            </button>
+                          )}
+                        </Badge>
                       ))}
-                    </select>
-                  )}
-                </div>
-              </section>
+                    </div>
+                    {!signed && (
+                      <select
+                        value=""
+                        onChange={(e) => e.target.value && edit((f) => ({ ...f, dangerSigns: [...new Set([...f.dangerSigns, e.target.value])] }))}
+                        className="h-9 max-w-md rounded-md border border-input bg-card px-2 text-small"
+                        aria-label="Add a common danger sign"
+                      >
+                        <option value="">Add a common danger sign…</option>
+                        {COMMON_DANGER_SIGNS.filter((d) => !form.dangerSigns.includes(d)).map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
 
-              {rx.preview && <PreviewPanel rx={rx} />}
+              {rx.preview && <PreviewPanel rx={rx} checked={btChecked} onChecked={setBtChecked} disabled={signed || rx.previewStale || dirty} />}
 
               {!signed && !rx.doctor.hasSignature && <SignaturePad onSave={saveSignature} />}
 
               {blockers.length > 0 && (
-                <div className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">
-                  <p className="font-semibold">Cannot sign yet:</p>
-                  <ul className="list-disc pl-5">
+                <Callout tone="critical" title="Cannot sign yet">
+                  <ul className="list-disc ps-5">
                     {blockers.map((b, i) => (
                       <li key={i}>
                         {BLOCKER_TEXT[b.code] ?? b.code}
@@ -462,17 +502,24 @@ export function RxEditor({
                       </li>
                     ))}
                   </ul>
-                </div>
+                </Callout>
               )}
 
               {signed && (
-                <p className="rounded border border-green-300 bg-green-50 p-3 text-green-900">
-                  ✓ Signed {rx.signedAt ? new Date(rx.signedAt).toLocaleString() : ''} by {rx.doctor.name} ({rx.doctor.qualification}, Reg. {rx.doctor.registrationNumber}).
-                  The booth has been told to print it.{' '}
-                  <a href={`/rx/${rx.id}/print`} target="_blank" rel="noreferrer" className="font-semibold underline">
-                    Open printable prescription
-                  </a>
-                </p>
+                <Callout
+                  tone="success"
+                  icon={BadgeCheck}
+                  title={`Signed ${rx.signedAt ? `${fmtDateTime(new Date(rx.signedAt))} IST` : ''} by ${rx.doctor.name}`}
+                  action={
+                    <Button variant="secondary" size="sm" asChild>
+                      <a href={`/rx/${rx.id}/print`} target="_blank" rel="noreferrer">
+                        <Printer aria-hidden /> Open printable prescription
+                      </a>
+                    </Button>
+                  }
+                >
+                  {rx.doctor.qualification} · Reg. <bdi dir="ltr">{rx.doctor.registrationNumber}</bdi>. The booth has been told to print it.
+                </Callout>
               )}
             </>
           )}
@@ -480,19 +527,57 @@ export function RxEditor({
       </div>
 
       {rx && !signed && (
-        <footer className="flex flex-wrap items-center justify-end gap-2 border-t bg-white px-4 py-3">
-          {pending.length > 0 && <p className="me-auto text-sm text-gray-600">To sign: {pending.join(' · ')}</p>}
-          <button onClick={() => void save()} disabled={!!busy || !dirty} className="rounded border px-3 py-2 text-sm disabled:opacity-50">
+        <footer className="flex flex-wrap items-center gap-3 border-t border-border bg-card px-5 py-3">
+          <ul className="me-auto flex flex-wrap gap-x-3 gap-y-1 text-small" aria-label="Ready to sign checklist">
+            {checklist.map((c) => (
+              <li key={c.label} className={cn('inline-flex items-center gap-1', c.done ? 'text-success' : 'text-muted-foreground')}>
+                {c.done ? <CircleCheck aria-hidden className="size-4" /> : <Circle aria-hidden className="size-4" />}
+                {c.label}
+              </li>
+            ))}
+          </ul>
+          <Button variant="secondary" onClick={() => void save()} disabled={!!busy || !dirty}>
             Save draft
-          </button>
-          <button onClick={() => void preview()} disabled={!!busy || form?.rows.length === 0} className="rounded border border-blue-700 px-3 py-2 text-sm font-semibold text-blue-700 disabled:opacity-50">
-            {rx.preview && !rx.previewStale && !dirty ? 'Preview again' : 'Preview patient instructions'}
-          </button>
-          <button onClick={() => void sign()} disabled={!!busy || pending.length > 0}className="rounded bg-green-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-            Sign prescription
-          </button>
+          </Button>
+          <Button variant="secondary" onClick={() => void preview()} disabled={!!busy || form?.rows.length === 0}>
+            <Eye aria-hidden /> {rx.preview && !rx.previewStale && !dirty ? 'Preview again' : 'Preview for patient'}
+          </Button>
+          <ConfirmDialog
+            trigger={
+              <Button disabled={!!busy || !ready}>
+                <PenLine aria-hidden /> Sign ({checklist.filter((c) => c.done).length}/{checklist.length})
+              </Button>
+            }
+            title="Sign this prescription?"
+            body={
+              <div className="flex flex-col gap-1 text-small">
+                <p>
+                  {rx.doctor.name}, {rx.doctor.qualification}, Reg. <bdi dir="ltr">{rx.doctor.registrationNumber}</bdi>
+                </p>
+                <p>
+                  Teleconsultation · {rx.consultMode.replace('_', ' ').toLowerCase()} · {form?.rows.length} medicine(s){form?.followUpDays ? ` · follow-up in ${form.followUpDays} days` : ''}
+                </p>
+                <p className="mt-1">Once signed, it is printed at the booth and the patient gets a call. It cannot be edited afterwards.</p>
+              </div>
+            }
+            confirmLabel="Sign prescription"
+            onConfirm={async () => {
+              await sign();
+            }}
+          />
         </footer>
       )}
+
+      <ConfirmDialog
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        title="Close without saving?"
+        body="Your unsaved changes to this prescription will be lost."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        tone="danger"
+        onConfirm={() => onClose()}
+      />
     </div>
   );
 }
@@ -516,7 +601,7 @@ function RxRow({
 }) {
   const [options, setOptions] = useState<MedicineOption[]>([]);
   const [alt, setAlt] = useState('');
-  const freq = row.frequency.split('-').map((x) => x === '1');
+  const freq = row.frequency.split('-').map((x) => x !== '0');
   const unclear = view?.unclear && !row.confirmedByDoctor;
   const check: RxCheck | null = view && !dirty ? view.check : null;
 
@@ -532,11 +617,17 @@ function RxRow({
   };
   const listId = `meds-${row.key}`;
   const matched = options.find((o) => o.generic === row.medicineGeneric);
+  const field = 'h-9 w-full rounded-md border border-input bg-card px-2 text-small disabled:opacity-60';
+  const slots = [
+    { Icon: Morning, label: 'Morning' },
+    { Icon: Afternoon, label: 'Afternoon' },
+    { Icon: Night, label: 'Night' },
+  ];
 
   return (
-    <div className={`rounded-lg border bg-white p-3 ${unclear ? 'border-red-500 ring-2 ring-red-200' : ''}`}>
-      <div className="grid gap-2 md:grid-cols-12">
-        <label className="text-xs md:col-span-3">
+    <div className={cn('rounded-lg border bg-card p-3', unclear ? 'border-priority-border border-s-4 border-s-priority' : 'border-border', row.confirmedByDoctor && 'border-success-border')}>
+      <div className="grid gap-3 md:grid-cols-12">
+        <label className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-4">
           Medicine (generic)
           <input
             list={listId}
@@ -547,7 +638,7 @@ function RxRow({
               pickGeneric(e.target.value);
               void search(e.target.value);
             }}
-            className="mt-0.5 w-full rounded border px-2 py-1 text-sm font-semibold"
+            className={cn(field, 'text-body font-semibold text-foreground')}
           />
           <datalist id={listId}>
             {options.map((o) => (
@@ -557,26 +648,27 @@ function RxRow({
             ))}
           </datalist>
         </label>
-        <label className="text-xs md:col-span-2">
+        <label className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-3">
           Brand
-          <input list={`${listId}-b`} disabled={disabled} value={row.medicineBrand} onChange={(e) => onChange({ medicineBrand: e.target.value, confirmedByDoctor: false })} className="mt-0.5 w-full rounded border px-2 py-1 text-sm" />
+          <input list={`${listId}-b`} disabled={disabled} value={row.medicineBrand} onChange={(e) => onChange({ medicineBrand: e.target.value, confirmedByDoctor: false })} className={field} />
           <datalist id={`${listId}-b`}>{matched?.brands.map((b) => <option key={b} value={b} />)}</datalist>
         </label>
-        <label className="text-xs md:col-span-2">
+        <label className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-3">
           Strength / form
-          <div className="mt-0.5 flex gap-1">
-            <input disabled={disabled} value={row.strength} onChange={(e) => onChange({ strength: e.target.value, confirmedByDoctor: false })} className="w-1/2 rounded border px-2 py-1 text-sm" />
-            <input disabled={disabled} value={row.form} onChange={(e) => onChange({ form: e.target.value, confirmedByDoctor: false })} className="w-1/2 rounded border px-2 py-1 text-sm" />
-          </div>
+          <span className="flex gap-1">
+            <input aria-label="Strength" disabled={disabled} value={row.strength} onChange={(e) => onChange({ strength: e.target.value, confirmedByDoctor: false })} className={field} />
+            <input aria-label="Form" disabled={disabled} value={row.form} onChange={(e) => onChange({ form: e.target.value, confirmedByDoctor: false })} className={field} />
+          </span>
         </label>
-        <label className="text-xs md:col-span-2">
+        <label className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-2">
           Dose
-          <input disabled={disabled} value={row.dose} onChange={(e) => onChange({ dose: e.target.value, confirmedByDoctor: false })} className="mt-0.5 w-full rounded border px-2 py-1 text-sm" />
+          <input disabled={disabled} value={row.dose} onChange={(e) => onChange({ dose: e.target.value, confirmedByDoctor: false })} className={field} />
         </label>
-        <div className="text-xs md:col-span-3">
-          When (M / A / N)
-          <div className="mt-0.5 flex gap-1">
-            {(['🌅 M', '☀️ A', '🌙 N'] as const).map((label, idx) => (
+
+        <div className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-4">
+          When
+          <div className="inline-flex w-fit overflow-hidden rounded-md border border-input" role="group" aria-label="Morning, afternoon, night">
+            {slots.map(({ Icon, label }, idx) => (
               <button
                 key={label}
                 type="button"
@@ -587,41 +679,42 @@ function RxRow({
                   f[idx] = !f[idx];
                   onChange({ frequency: f.map((x) => (x ? '1' : '0')).join('-'), confirmedByDoctor: false });
                 }}
-                className={`rounded px-2 py-1 text-xs ${freq[idx] ? 'bg-blue-700 text-white' : 'border bg-white text-gray-600'}`}
+                className={cn('flex items-center gap-1.5 border-e border-input px-2.5 py-1.5 text-small last:border-e-0 disabled:opacity-60', freq[idx] ? 'bg-primary text-primary-foreground' : 'bg-card text-secondary-foreground hover:bg-muted')}
               >
+                <Icon title={label} size={18} />
                 {label}
               </button>
             ))}
           </div>
         </div>
-        <label className="text-xs md:col-span-2">
+        <label className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-3">
           Food
-          <select disabled={disabled} value={row.timing} onChange={(e) => onChange({ timing: e.target.value as Row['timing'], confirmedByDoctor: false })} className="mt-0.5 w-full rounded border px-1 py-1 text-sm">
-            <option value="BEFORE_FOOD">before food</option>
-            <option value="AFTER_FOOD">after food</option>
-            <option value="ANY">any time</option>
+          <select disabled={disabled} value={row.timing} onChange={(e) => onChange({ timing: e.target.value as Row['timing'], confirmedByDoctor: false })} className={field}>
+            <option value="BEFORE_FOOD">Before food</option>
+            <option value="AFTER_FOOD">After food</option>
+            <option value="ANY">Any time</option>
           </select>
         </label>
-        <label className="text-xs md:col-span-1">
+        <label className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-2">
           Days
-          <input disabled={disabled} type="number" min={1} max={365} value={row.durationDays} onChange={(e) => onChange({ durationDays: Number(e.target.value), confirmedByDoctor: false })} className="mt-0.5 w-full rounded border px-2 py-1 text-sm" />
+          <input disabled={disabled} type="number" min={1} max={365} value={row.durationDays} onChange={(e) => onChange({ durationDays: Number(e.target.value), confirmedByDoctor: false })} className={cn(field, 'tabular-nums')} />
         </label>
-        <label className="text-xs md:col-span-4">
+        <label className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-3">
           Extra instruction
-          <input disabled={disabled} value={row.instructionsEn} onChange={(e) => onChange({ instructionsEn: e.target.value, confirmedByDoctor: false })} className="mt-0.5 w-full rounded border px-2 py-1 text-sm" />
+          <input disabled={disabled} value={row.instructionsEn} onChange={(e) => onChange({ instructionsEn: e.target.value, confirmedByDoctor: false })} className={field} />
         </label>
-        <div className="text-xs md:col-span-5">
-          Alternatives you allow
-          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+        <div className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-12">
+          Alternatives you allow (R5: only these are shown to the patient)
+          <div className="flex flex-wrap items-center gap-1">
             {row.allowedAlternatives.map((a) => (
-              <span key={a} className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5">
+              <Badge key={a} tone="outline">
                 {a}
                 {!disabled && (
                   <button aria-label={`Remove ${a}`} onClick={() => onChange({ allowedAlternatives: row.allowedAlternatives.filter((x) => x !== a), confirmedByDoctor: false })}>
-                    ✕
+                    <X className="size-3" />
                   </button>
                 )}
-              </span>
+              </Badge>
             ))}
             {!disabled && row.allowedAlternatives.length < 5 && (
               <input
@@ -634,43 +727,51 @@ function RxRow({
                     setAlt('');
                   }
                 }}
-                placeholder="type + Enter"
-                className="w-28 rounded border px-1 py-0.5"
+                placeholder="Type and press Enter"
+                className="h-7 w-44 rounded-md border border-input bg-card px-2 text-small"
               />
             )}
           </div>
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-        <div className="text-xs">
-          {unclear && <span className="mr-2 font-semibold text-red-700">Unclear in dictation: check the name and dose.</span>}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+        <div className="flex flex-wrap items-center gap-2 text-small">
+          {unclear && (
+            <StatusPill tone="priority" icon={TriangleAlert}>
+              Unclear in dictation: check name and dose
+            </StatusPill>
+          )}
           {check ? (
             check.ok ? (
-              <span className="text-green-700">✓ Allowed in this consult mode ({view?.category})</span>
+              <StatusPill tone="success" icon={CircleCheck}>
+                Allowed in this consult mode{view?.category ? ` (${view.category})` : ''}
+              </StatusPill>
             ) : (
-              <span className="text-red-700">
-                ⛔ {CHECK_TEXT[check.reason]}
+              <>
+                <StatusPill tone="emergency" icon={Ban}>
+                  {CHECK_TEXT[check.reason]}
+                </StatusPill>
                 {check.reason === 'NEEDS_VIDEO_OR_FOLLOWUP' && !disabled && (
-                  <button onClick={onStartVideo} className="ml-2 rounded bg-blue-700 px-2 py-0.5 text-white">
-                    Start video consult
-                  </button>
+                  <Button size="sm" variant="secondary" onClick={onStartVideo}>
+                    <Video aria-hidden /> Switch to video
+                  </Button>
                 )}
-              </span>
+              </>
             )
           ) : (
-            <span className="text-gray-500">Prescribing check runs when you save.</span>
+            <span className="text-muted-foreground">Prescribing check (R10) runs when you save.</span>
           )}
         </div>
         <div className="flex items-center gap-3">
           {!disabled && (
-            <button onClick={onRemove} className="text-xs text-gray-500 hover:text-red-700">
-              Remove
-            </button>
+            <Button variant="ghost" size="sm" onClick={onRemove}>
+              <Trash2 aria-hidden /> Remove
+            </Button>
           )}
-          <label className={`flex items-center gap-1 text-sm font-semibold ${row.confirmedByDoctor ? 'text-green-700' : 'text-gray-700'}`}>
-            <input type="checkbox" disabled={disabled} checked={row.confirmedByDoctor} onChange={(e) => onChange({ confirmedByDoctor: e.target.checked })} />
-            Confirm
+          <label className={cn('flex items-center gap-2 text-body font-semibold', row.confirmedByDoctor ? 'text-success' : 'text-foreground')}>
+            <Checkbox disabled={disabled} checked={row.confirmedByDoctor} onCheckedChange={(v) => onChange({ confirmedByDoctor: v === true })} />
+            Confirmed
           </label>
         </div>
       </div>
@@ -678,53 +779,60 @@ function RxRow({
   );
 }
 
-function PreviewPanel({ rx }: { rx: RxView }) {
+function PreviewPanel({ rx, checked, onChecked, disabled }: { rx: RxView; checked: boolean; onChecked: (v: boolean) => void; disabled: boolean }) {
   const p = rx.preview!;
   const names = new Map(rx.items.map((i) => [i.id, i.medicineGeneric]));
   return (
-    <section className={`rounded-lg border bg-white p-4 ${rx.previewStale ? 'opacity-60' : ''}`}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">What the patient will hear and read</h3>
-        <span className="text-xs text-gray-500">
-          {p.source === 'agent' ? 'AI-written from your prescription' : 'Built from your prescription fields'} · {p.language}
+    <Card className={cn(rx.previewStale && 'opacity-60')}>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle>What the patient will hear and read</CardTitle>
+        <span className="text-small text-muted-foreground">
+          {p.source === 'agent' ? 'AI-written from your prescription' : 'Built from your prescription fields'} · {langMeta(p.language).englishName}
         </span>
-      </div>
-      {rx.previewStale && <p className="mb-2 text-sm font-semibold text-amber-700">The draft changed since this preview. Preview again before signing.</p>}
-      {p.notices.map((n) => (
-        <div key={`${n.key}-${n.feature}`} className="mb-2">
-          <Notice notice={n} />
-        </div>
-      ))}
-      {!p.translationAvailable && <p className="mb-2 text-sm text-amber-800">English only: print and calls will use English, and the 🌅☀️🌙 icons carry the dosing.</p>}
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-2 text-sm">
-          <p className="text-xs font-semibold uppercase text-gray-500">Patient language</p>
-          {p.items.map((i) => (
-            <p key={i.id}>
-              <b>{names.get(i.id)}</b>: {i.instructionsPatient}
-            </p>
-          ))}
-          {p.advicePatient && <p>{p.advicePatient}</p>}
-          {p.dangerSignsPatient.length > 0 && <p className="text-red-800">⚠ {p.dangerSignsPatient.join(' · ')}</p>}
-        </div>
-        <div className="space-y-2 text-sm text-gray-700">
-          <p className="text-xs font-semibold uppercase text-gray-500">Back-translation (check this)</p>
-          {p.backTranslation ? (
-            <>
-              {p.backTranslation.items.map((i) => (
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {rx.previewStale && <Callout tone="warning">The draft changed since this preview. Preview again before signing.</Callout>}
+        {p.notices.map((n) => (
+          <Notice key={`${n.key}-${n.feature}`} notice={n} />
+        ))}
+        {!p.translationAvailable && <Callout tone="info">English only: the printout and calls use English, and the dose pictograms carry the timing.</Callout>}
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-small">
+            <p className="text-caption font-semibold text-secondary-foreground">Patient language (AI translation)</p>
+            <div lang={p.language.split('-')[0]} className="flex flex-col gap-2">
+              {p.items.map((i) => (
                 <p key={i.id}>
-                  <b>{names.get(i.id)}</b>: {i.text}
+                  <b lang="en">{names.get(i.id)}</b>: {i.instructionsPatient}
                 </p>
               ))}
-              {p.backTranslation.advice && <p>{p.backTranslation.advice}</p>}
-              {p.backTranslation.dangerSigns.length > 0 && <p>⚠ {p.backTranslation.dangerSigns.join(' · ')}</p>}
-            </>
-          ) : (
-            <p className="text-gray-400">Not needed (already English) or unavailable.</p>
-          )}
+              {p.advicePatient && <p>{p.advicePatient}</p>}
+              {p.dangerSignsPatient.length > 0 && <p className="text-emergency">{p.dangerSignsPatient.join(' · ')}</p>}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-muted p-3 text-small">
+            <p className="text-caption font-semibold text-secondary-foreground">Back-translation to English: check this</p>
+            {p.backTranslation ? (
+              <>
+                {p.backTranslation.items.map((i) => (
+                  <p key={i.id}>
+                    <b>{names.get(i.id)}</b>: {i.text}
+                  </p>
+                ))}
+                {p.backTranslation.advice && <p>{p.backTranslation.advice}</p>}
+                {p.backTranslation.dangerSigns.length > 0 && <p>{p.backTranslation.dangerSigns.join(' · ')}</p>}
+              </>
+            ) : (
+              <p className="text-muted-foreground">Not needed (already English) or unavailable.</p>
+            )}
+          </div>
         </div>
-      </div>
-      {p.audioUrl && <audio controls src={p.audioUrl} className="mt-3 w-full" />}
-    </section>
+        {p.backTranslation && (
+          <label className="flex items-center gap-2 text-body font-medium">
+            <Checkbox checked={checked} disabled={disabled} onCheckedChange={(v) => onChecked(v === true)} />I checked the back-translation and it says what I meant
+          </label>
+        )}
+        {p.audioUrl && <audio controls src={p.audioUrl} className="w-full" />}
+      </CardContent>
+    </Card>
   );
 }

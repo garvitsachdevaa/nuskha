@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 const URGENCY_ORDER = { EMERGENCY: 0, PRIORITY: 1, ROUTINE: 2 } as const;
 
 // GET /api/doctor/queue: the doctor's active cases, EMERGENCY first, then by SLA due time.
-// Patient data is minimal here: first name + age only.
+// Patient data is minimal here: first name, age, sex and language (from the patient record).
 export const GET = withKeyHandling(async () => {
   const auth = await requireDoctor();
   if (auth instanceof Response) return auth;
@@ -19,7 +19,7 @@ export const GET = withKeyHandling(async () => {
   const cases = await prisma.case.findMany({
     where: { assignedDoctorId: doctorId, status: { in: [...ACTIVE_STATUSES] } },
     include: {
-      patient: { select: { name: true, age: true } },
+      patient: { select: { name: true, age: true, sex: true, preferredLanguage: true } },
       session: { select: { booth: { select: { name: true } } } },
       accessGrants: {
         where: { doctorId, revokedAt: null },
@@ -37,7 +37,7 @@ export const GET = withKeyHandling(async () => {
       status: c.status,
       chiefComplaint: c.chiefComplaintEn,
       specialtyRequired: c.specialtyRequired,
-      patient: { firstName: c.patient.name.trim().split(/\s+/)[0] ?? '', age: c.patient.age },
+      patient: { firstName: c.patient.name.trim().split(/\s+/)[0] ?? '', age: c.patient.age, sex: c.patient.sex, language: c.patient.preferredLanguage },
       boothName: c.session.booth.name,
       assignedAt: c.assignedAt?.toISOString() ?? null,
       slaDueAt: c.slaDueAt?.toISOString() ?? null,
