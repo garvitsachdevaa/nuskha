@@ -54,7 +54,8 @@
         "points": [
           "Fever for 2 days, high in the evening",
           "Red spots on the body since yesterday"
-        ]
+        ],
+        "acknowledgementEn": "Thank you for telling me. Fever for two days and red spots since yesterday, that must be worrying for you."
       }
     },
     {
@@ -90,7 +91,8 @@
         "points": [
           "Chest heaviness since this morning",
           "Started suddenly"
-        ]
+        ],
+        "acknowledgementEn": "Thank you for telling me. Heaviness in your chest since this morning."
       }
     }
   ],
@@ -131,6 +133,7 @@
     "points": [
       "Chest burning for 3 days",
       "Worse after food"
-    ]
+    ],
+    "acknowledgementEn": "Thank you for telling me. Burning in your chest for three days, worse after food, that must be uncomfortable."
   }
 }

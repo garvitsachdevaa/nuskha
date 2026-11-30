@@ -261,7 +261,9 @@ export async function enterEmergency(opts: {
 type PendingQuestion = NonNullable<BoothContext['pendingQuestion']>;
 
 const CORRECTION_QUESTION_EN = 'What should I change? Please tell me what is wrong, and the correct details.';
-const POINTS_INTRO_EN = 'Please check these points about your health.';
+const POINTS_INTRO_EN = 'Thank you for explaining. This is what I understood. Please check these points.';
+/** Said when the agent gives no (or an unsafe) warm reply to the story. */
+const DEFAULT_ACK_EN = 'Thank you for telling me.';
 const POINTS_ASK_EN = 'Is everything correct? If something is wrong, press Change.';
 const DISPUTED_REPLY_EN =
   'Thank you. The doctor will also listen to your own words. The helper will now check your blood pressure and temperature.';
@@ -298,7 +300,7 @@ function narrativeOf(ctx: BoothContext): string {
  * One combined read-back of the key details (R6) as bullet points, instead of one read-back per
  * field. Translates the points for the screen; the spoken text reads them out for non-readers.
  */
-async function pointsReadBack(ctx: BoothContext, lang: LangCode): Promise<BoothContext> {
+async function pointsReadBack(ctx: BoothContext, lang: LangCode, leadEn = ''): Promise<BoothContext> {
   const points = ctx.intake?.points ?? [];
   if (!ctx.intake || points.length === 0) return ctx;
   let pointsPatient = points;
@@ -313,7 +315,7 @@ async function pointsReadBack(ctx: BoothContext, lang: LangCode): Promise<BoothC
   return {
     ...ctx,
     intake: { ...ctx.intake, pointsPatient },
-    readBack: { field: 'summary', valueEn: points.join('\n'), textEn: `${POINTS_INTRO_EN} ${spoken} ${POINTS_ASK_EN}` },
+    readBack: { field: 'summary', valueEn: points.join('\n'), textEn: `${leadEn ? `${leadEn} ` : ''}${POINTS_INTRO_EN} ${spoken} ${POINTS_ASK_EN}` },
   };
 }
 
@@ -606,12 +608,14 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
     await setState(sessionId, 'REDFLAG_CHECK', 'ADAPTIVE_QUESTIONS');
     newState = 'ADAPTIVE_QUESTIONS';
 
+    // A warm reply to the story first, so the patient feels heard, then the first question.
+    const ack = intake.acknowledgementEn || DEFAULT_ACK_EN;
     const first = ctxNext.followUpQueue?.shift();
     if (first) {
       ctxNext.pendingQuestion = first;
-      replyEn = first.textEn;
+      replyEn = `${ack} ${first.textEn}`;
     } else if (intake.points.length) {
-      ctxNext = await pointsReadBack(ctxNext, lang);
+      ctxNext = await pointsReadBack(ctxNext, lang, ack);
       if (ctxNext.readBack) askReadBack(ctxNext.readBack);
     } else {
       await toVitals('ADAPTIVE_QUESTIONS', CONTINUE_TO_VITALS_EN);
@@ -636,7 +640,7 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
     ctxNext.followUpQueue = queue;
     if (next) {
       ctxNext.pendingQuestion = next;
-      replyEn = next.textEn;
+      replyEn = `Thank you. ${next.textEn}`;
       return reply();
     }
     ctxNext = await finishIntake(ctxNext, { lang, history: loaded.history, ...(patient ? { patient } : {}) });

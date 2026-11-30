@@ -61,14 +61,20 @@ describe.skipIf(!dbUp)('structured intake at the booth (DB)', () => {
     let r = await tap(id, 'I have chest burning for three days, it gets worse after food');
     expect(r.state).toBe('ADAPTIVE_QUESTIONS');
     expect(r.readBack).toBeUndefined();
+    // The patient is heard first: a warm reply to the story, then the first question.
+    expect(r.replyText).toMatch(/^Thank you for telling me\. .*that must be uncomfortable\. \S/);
     let followUps = 1;
     while (!r.readBack && r.state === 'ADAPTIVE_QUESTIONS' && followUps < 10) {
       r = await tap(id, 'No');
-      if (!r.readBack) followUps++;
+      if (!r.readBack) {
+        followUps++;
+        expect(r.replyText).toMatch(/^Thank you\. /);
+      }
     }
     expect(followUps).toBeLessThanOrEqual(3);
     expect(r.readBack?.field).toBe('summary');
     // The read-back reads out short points, not the patient's story word for word.
+    expect(r.replyText).toMatch(/This is what I understood/);
     expect(r.replyText).toMatch(/1\. Chest burning for 3 days\./);
 
     r = await tap(id, 'YES');
