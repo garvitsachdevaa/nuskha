@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitsPatient, nextQuestion, type HistoryLite } from './questions';
+import { isApplicable, nextQuestion, type HistoryLite } from './questions';
 
 describe('audience filter', () => {
   const base = { categories: ['GENERAL'], history: [], maxQuestions: 50, historySkipMonths: 12 };
@@ -21,8 +21,11 @@ describe('audience filter', () => {
   it('asks a 28-year-old woman', () => {
     expect(askAll({ sex: 'FEMALE', age: 28 })).toContain('pregnant_check');
   });
-  it('fitsPatient allows unknown age and sex', () => {
-    expect(fitsPatient({ audience: { sex: 'FEMALE', minAge: 12, maxAge: 50 } }, {})).toBe(true);
+  it('allows unknown age and sex, and does not exclude OTHER from female-only questions', () => {
+    const q = { id: 'x', textEn: 'x', answerType: 'YES_NO' as const, priority: 1, requiresSex: 'FEMALE' as const, ageMin: 12, ageMax: 55 };
+    expect(isApplicable(q, {})).toBe(true);
+    expect(isApplicable(q, { sex: 'OTHER', age: 30 })).toBe(true);
+    expect(isApplicable(q, { sex: 'MALE', age: 30 })).toBe(false);
   });
 });
 
@@ -116,7 +119,7 @@ describe('nextQuestion', () => {
         now: NOW,
       });
       if (!q) break;
-      if (q.id === 'drug_allergy' || q.id === 'current_medicines') saw = true;
+      if (q.id === 'drug_allergy_specific' || q.id.startsWith('current_')) saw = true;
       asked.push(q.id);
     }
     expect(saw).toBe(true);
@@ -153,14 +156,17 @@ describe('nextQuestion', () => {
       'cardiac_history', 'pain_on_exertion', 'bp_history', 'diabetes_history',
       'pain_rest_relief', 'pain_duration_min', 'palpitations', 'ankle_swelling',
       'tobacco', 'cholesterol_history', 'family_heart', 'sleep_breathless',
-      // GENERAL (auto-appended)
-      'drug_allergy', 'current_medicines', 'pregnant_check', 'alcohol_use',
+      // GENERAL (auto-appended) — pregnant_check filtered by MALE patient below
+      'drug_allergy_specific', 'drug_allergy_which',
+      'current_bp_meds', 'current_diabetes_meds', 'current_other_meds',
+      'alcohol_use',
       'symptom_duration_days', 'appetite_change', 'sleep_change',
     ];
     const q = nextQuestion({
       categories: ['CARDIAC'],
       asked,
       history: [],
+      patient: { sex: 'MALE', age: 40 },
       maxQuestions: 100,
       historySkipMonths: 12,
       now: NOW,

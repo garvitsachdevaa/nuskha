@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SkeletonRows } from '@/components/shared/states';
-import { confirmAll, fetchConfirmation, postConfirmationVoice, type ConfirmationLine } from './api';
+import { fetchConfirmation, postConfirmationVoice, type ConfirmationLine } from './api';
 import { useBoothI18n } from './i18n-context';
 import { useBack, useKiosk } from './kiosk/KioskContext';
 import { OperatorError, ReadBackCard } from './kiosk/parts';
@@ -44,13 +44,10 @@ export function ConfirmationScreen({ sessionId, onConfirmed }: { sessionId: stri
   };
   useBack(lines && idx > 0 ? () => goTo(idx - 1) : changing ? () => setChanging(false) : null);
 
-  async function yes() {
+  function yes() {
     if (!lines) return;
     if (idx + 1 < lines.length) return goTo(idx + 1);
-    setBusy(true);
-    const r = await confirmAll(sessionId);
-    setBusy(false);
-    if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
+    // All lines accepted. KioskFlow collects the final consents next, then submits via confirmAll.
     onConfirmed();
   }
 
@@ -79,7 +76,7 @@ export function ConfirmationScreen({ sessionId, onConfirmed }: { sessionId: stri
         <p lang="en" className="text-title text-secondary-foreground">
           Nothing to read back.
         </p>
-        <Button size="kiosk" onClick={() => void yes()} loading={busy}>
+        <Button size="kiosk" onClick={yes} loading={busy}>
           {t('booth.confirm.yes')}
         </Button>
       </div>
@@ -92,7 +89,7 @@ export function ConfirmationScreen({ sessionId, onConfirmed }: { sessionId: stri
         heard={current.textPatient}
         english={current.textEn !== current.textPatient ? current.textEn : undefined}
         progress={{ current: idx, total: lines.length }}
-        onYes={() => void yes()}
+        onYes={yes}
         onReplay={current.audioUrl ? () => void playUrl(current.audioUrl) : undefined}
         onChange={() => {
           setChanging(true);

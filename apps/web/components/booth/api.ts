@@ -227,6 +227,15 @@ export function submitCase(id: string) {
   }>(`/api/booth/sessions/${id}/submit`, { method: 'POST' });
 }
 
+export function postVoiceDigits(id: string, audio: Blob) {
+  const form = new FormData();
+  form.append('audio', audio, 'digits.webm');
+  return fetchJson<{ ok: true; transcript: string; digits: string; confidence: number }>(
+    `/api/booth/sessions/${id}/voice-digits`,
+    { method: 'POST', body: form },
+  );
+}
+
 export function postAnswer(id: string, qaId: string, audio: Blob) {
   const form = new FormData();
   form.append('qaId', qaId);

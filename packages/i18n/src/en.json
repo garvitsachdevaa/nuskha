@@ -166,6 +166,7 @@
       "forWhom": "For",
       "nameHint": "The helper will type the name.",
       "phoneTooShort": "Please enter the full phone number.",
+      "digitsNotHeard": "I could not hear the numbers. Please say them again, or type them.",
       "pickPatient": "Who is visiting today?",
       "confirm": "Yes, this is correct"
     },

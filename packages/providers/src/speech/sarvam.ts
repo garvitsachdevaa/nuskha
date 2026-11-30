@@ -6,6 +6,13 @@ import { requireKey } from '../keys';
 const BASE = 'https://api.sarvam.ai';
 const key = () => requireKey('SARVAM_API_KEY', 'Sarvam speech and translation');
 
+function envSpeaker(): string | undefined {
+  const v = process.env.SARVAM_TTS_SPEAKER?.trim();
+  if (!v) return undefined;
+  if (/^(your[-_]|<|placeholder|xxx)/i.test(v)) return undefined;
+  return v;
+}
+
 export const sarvamStt: SpeechToText = {
   async stt(audio, { language, mimeType }) {
     const wav = mimeType.includes('wav') ? audio : await toWav16k(audio);
@@ -40,7 +47,9 @@ export const sarvamTts: TextToSpeech = {
       body: JSON.stringify({
         text,
         target_language_code: language,
-        speaker: voice ?? (process.env.SARVAM_TTS_SPEAKER || undefined),
+        // Fall through to Sarvam's default voice if the env var is unset or still
+        // holds the `.env.example` placeholder — Sarvam 400s on an unknown speaker name.
+        speaker: voice ?? envSpeaker(),
         model: process.env.SARVAM_TTS_MODEL,
       }),
     });
@@ -55,6 +64,9 @@ export const sarvamTts: TextToSpeech = {
 export const sarvamTranslate: Translator = {
   async translate(text, { from, to }) {
     if (from === to) return text;
+    // Sarvam 400s on empty input (common when STT returned nothing on a silent clip).
+    // Short-circuit so booth-turn can keep going instead of surfacing a 500 to the kiosk.
+    if (!text || !text.trim()) return '';
     const r = await fetch(`${BASE}/translate`, {
       method: 'POST',
       headers: {

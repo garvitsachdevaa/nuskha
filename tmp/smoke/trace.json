@@ -1,0 +1,22 @@
+{
+  "utteranceResponses": [
+    {
+      "url": "http://localhost:3000/api/booth/sessions/cmx29b0f40001uvrgksf8mhz5/tap",
+      "status": 200,
+      "replyAudioUrl": "/api/files/audio/693010ba-20a3-4958-bed0-1a9d7551fd63.wav",
+      "replyText": "దయచేసి కూర్చోండి. సహాయం కోసం ఇప్పుడు పిలుస్తున్నారు. సహాయకురాలు 108 కి కాల్ చేస్తుంది.",
+      "state": "EMERGENCY"
+    }
+  ],
+  "audioResponses": [
+    {
+      "url": "http://localhost:3000/api/files/audio/693010ba-20a3-4958-bed0-1a9d7551fd63.wav",
+      "status": 200,
+      "bytes": 252178,
+      "contentType": "audio/wav"
+    }
+  ],
+  "problems": [
+    "[audio-playback] playing for /api/files/audio/693010ba-20a3-4958-bed0-1a9d7551fd63.wav"
+  ]
+}

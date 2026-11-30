@@ -1,0 +1,16 @@
+{
+  "turns": [
+    {
+      "nth": 1,
+      "sent": "fever and body pain for two days",
+      "reply": {
+        "transcript": "fever and body pain for two days",
+        "replyText": "कृपया बैठे रहें। अभी मदद के लिए कॉल किया जा रहा है। सहायिका 108 पर कॉल करेगी।",
+        "replyAudioUrl": "/api/files/audio/9ac09f47-8900-41a0-8eed-b54b6422a8d3.wav",
+        "state": "EMERGENCY",
+        "emergency": true
+      }
+    }
+  ],
+  "problems": []
+}

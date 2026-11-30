@@ -23,9 +23,39 @@ export type QuestionItem = {
   historyKey?: string;
   priority: number;
   choices?: string[];
-  /** Who may be asked. Unknown patient sex/age always passes (never hide a question on missing data). */
-  audience?: { sex?: 'FEMALE' | 'MALE'; minAge?: number; maxAge?: number };
+  /** Only ask when the patient's sex matches (prevents "are you pregnant?" to males). */
+  requiresSex?: 'MALE' | 'FEMALE';
+  /** Inclusive age guard. Keeps gynae / paediatric specifics out of the wrong flow. */
+  ageMin?: number;
+  ageMax?: number;
+  /**
+   * Only ask after a specific question has been asked AND answered YES. Used for
+   * chained follow-ups ("which medicine?" after "allergic to any medicine?").
+   */
+  asksAfter?: string;
 };
+
+export type PatientContext = {
+  sex?: 'MALE' | 'FEMALE' | 'OTHER';
+  age?: number;
+  /** Ids the patient has answered YES to (for `asksAfter` chains). */
+  yesAnswers?: string[];
+};
+
+/** Guard that applies on EVERY question before it can be offered. */
+export function isApplicable(
+  q: QuestionItem,
+  patient: PatientContext | undefined,
+): boolean {
+  // Unknown sex/age always passes (never hide a question on missing data). OTHER is not excluded from
+  // FEMALE-only questions (they may be pregnant); only the opposite binary sex is.
+  if (q.requiresSex === 'FEMALE' && patient?.sex === 'MALE') return false;
+  if (q.requiresSex === 'MALE' && patient?.sex === 'FEMALE') return false;
+  if (q.ageMin !== undefined && patient?.age !== undefined && patient.age < q.ageMin) return false;
+  if (q.ageMax !== undefined && patient?.age !== undefined && patient.age > q.ageMax) return false;
+  if (q.asksAfter && !(patient?.yesAnswers ?? []).includes(q.asksAfter)) return false;
+  return true;
+}
 
 type Bank = { category: string; version: string; questions: QuestionItem[] };
 
@@ -72,21 +102,11 @@ const MS_PER_MONTH = 30.5 * 24 * 60 * 60 * 1000;
 const monthsSince = (recordedAt: Date, now: Date) =>
   (now.getTime() - recordedAt.getTime()) / MS_PER_MONTH;
 
-export type PatientLite = { sex?: 'MALE' | 'FEMALE' | 'OTHER' | undefined; age?: number | undefined };
-
-/** A FEMALE-only question is skipped only for MALE (OTHER may be pregnant); age bounds apply when age is known. */
-export function fitsPatient(q: Pick<QuestionItem, 'audience'>, p: PatientLite): boolean {
-  const a = q.audience;
-  if (!a) return true;
-  if (a.sex === 'FEMALE' && p.sex === 'MALE') return false;
-  if (a.sex === 'MALE' && p.sex === 'FEMALE') return false;
-  if (p.age !== undefined && a.minAge !== undefined && p.age < a.minAge) return false;
-  if (p.age !== undefined && a.maxAge !== undefined && p.age > a.maxAge) return false;
-  return true;
-}
-
 /** Return (id, category) for every known bank question, useful for the LLM planner prompt. */
-export function flattenBanks(categories?: string[]): Array<QuestionItem & { category: string }> {
+export function flattenBanks(
+  categories?: string[],
+  patient?: PatientContext,
+): Array<QuestionItem & { category: string }> {
   const chosen = categories && categories.length ? categories : KNOWN_CATEGORIES;
   const seen = new Set<string>();
   const out: Array<QuestionItem & { category: string }> = [];
@@ -95,6 +115,7 @@ export function flattenBanks(categories?: string[]): Array<QuestionItem & { cate
     if (!bank) continue;
     for (const q of bank.questions) {
       if (seen.has(q.id)) continue;
+      if (!isApplicable(q, patient)) continue;
       seen.add(q.id);
       out.push({ ...q, category: cat });
     }
@@ -135,8 +156,8 @@ export function nextQuestion(args: {
   history: HistoryLite[];
   maxQuestions: number;
   historySkipMonths: number;
+  patient?: PatientContext;
   now?: Date;
-  patient?: PatientLite;
 }): PlannedQuestion | null {
   if (args.asked.length >= args.maxQuestions) return null;
 
@@ -147,6 +168,7 @@ export function nextQuestion(args: {
   const dedup: Array<QuestionItem & { category: string }> = [];
   for (const q of ordered) {
     if (seen.has(q.id)) continue;
+    if (!isApplicable(q, args.patient)) continue;
     seen.add(q.id);
     dedup.push(q);
   }
@@ -155,7 +177,6 @@ export function nextQuestion(args: {
   const now = args.now ?? new Date();
 
   for (const q of dedup) {
-    if (!fitsPatient(q, args.patient ?? {})) continue;
     if (asked.has(q.id)) continue;
 
     if (q.historyKey) {

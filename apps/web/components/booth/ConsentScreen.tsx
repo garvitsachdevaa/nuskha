@@ -1,5 +1,9 @@
 'use client';
 // Consent (R12): the exact versioned text, shown and spoken, one type at a time.
+// Two phases so a sick patient reaches the voice loop fast:
+//  start → DATA only (needed to process speech; refusing ends the session)
+//  final → SHARE_DOCTOR (required to route to a doctor), then optional CALLS and RADAR, just before submit.
+// /submit still gates on DATA + SHARE_DOCTOR, so the final phase cannot be skipped.
 // Yes and No have EQUAL weight (critic A4: no nudging). AI-draft languages: the reviewed English text is
 // shown too and the operator confirms they explained it → recorded as OPERATOR_ASSISTED / v1-draft.
 import { useState } from 'react';
@@ -14,14 +18,29 @@ import { useBoothI18n } from './i18n-context';
 import { useBack, useKiosk, useSpeakOnce } from './kiosk/KioskContext';
 import { OperatorError } from './kiosk/parts';
 
-const FLOW: { type: Exclude<ConsentType, 'VIDEO'>; required: boolean; Icon: typeof ConsentData }[] = [
-  { type: 'DATA', required: true, Icon: ConsentData },
-  { type: 'SHARE_DOCTOR', required: true, Icon: ConsentDoctor },
-  { type: 'CALLS', required: false, Icon: ConsentCalls },
-  { type: 'RADAR', required: false, Icon: ConsentMap },
-];
+type Step = { type: Exclude<ConsentType, 'VIDEO'>; required: boolean; Icon: typeof ConsentData };
+const FLOWS: Record<'start' | 'final', Step[]> = {
+  start: [{ type: 'DATA', required: true, Icon: ConsentData }],
+  final: [
+    { type: 'SHARE_DOCTOR', required: true, Icon: ConsentDoctor },
+    { type: 'CALLS', required: false, Icon: ConsentCalls },
+    { type: 'RADAR', required: false, Icon: ConsentMap },
+  ],
+};
 
-export function ConsentScreen({ sessionId, onDone, onEnded }: { sessionId: string; onDone: () => void; onEnded: () => void }) {
+export function ConsentScreen({
+  sessionId,
+  phase = 'start',
+  onDone,
+  onEnded,
+}: {
+  sessionId: string;
+  phase?: 'start' | 'final';
+  onDone: () => void | Promise<void>;
+  /** DATA refused (start) or SHARE_DOCTOR refused (final): the case cannot go to a doctor. */
+  onEnded: () => void;
+}) {
+  const FLOW = FLOWS[phase];
   const i18n = useBoothI18n();
   const { lang } = useKiosk();
   const [step, setStep] = useState(0);
@@ -44,17 +63,21 @@ export function ConsentScreen({ sessionId, onDone, onEnded }: { sessionId: strin
     const r = await postConsent(sessionId, { type: cur.type, granted, capturedVia: draft ? 'OPERATOR_ASSISTED' : 'BUTTON' });
     setBusy(false);
     if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-    if (r.data.ended) return onEnded();
+    if (r.data.ended || (cur.type === 'SHARE_DOCTOR' && !granted)) return onEnded();
     setExplained(false);
     if (step < FLOW.length - 1) setStep(step + 1);
-    else onDone();
+    else {
+      setBusy(true);
+      await onDone();
+      setBusy(false);
+    }
   }
 
   const blocked = busy || i18n.loading || (draft && !explained);
 
   return (
     <div className="flex w-full max-w-4xl flex-col items-center gap-6">
-      <Stepper variant="dots" current={step} steps={FLOW.map(() => ({ label: '' }))} srLabel={(n, total) => i18n.t('booth.stepOf', { n, total })} />
+      {FLOW.length > 1 && <Stepper variant="dots" current={step} steps={FLOW.map(() => ({ label: '' }))} srLabel={(n, total) => i18n.t('booth.stepOf', { n, total })} />}
       <div className="flex w-full flex-col items-center gap-4 rounded-xl border border-border bg-card p-6 text-center sm:p-8">
         <cur.Icon title={title} size={64} className="text-primary" />
         <h1 className="text-h1 font-semibold">{title}</h1>

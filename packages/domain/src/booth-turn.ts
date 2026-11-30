@@ -209,8 +209,11 @@ export async function enterEmergency(opts: {
       },
       specialty: { name: specialty, confidence: 0.5 },
     };
-    const created = await prisma.case.create({
-      data: {
+    // Idempotent: a repeat red-flag on an already-emergency session must not crash
+    // on the Case.sessionId unique constraint. Upsert to the EMERGENCY shape.
+    const upserted = await prisma.case.upsert({
+      where: { sessionId: opts.sessionId },
+      create: {
         sessionId: opts.sessionId,
         patientId: session.patientId,
         chiefComplaintEn: complaint,
@@ -221,12 +224,20 @@ export async function enterEmergency(opts: {
         urgency: 'EMERGENCY',
         status: 'SUBMITTED',
       },
-      select: { id: true },
+      update: {
+        urgency: 'EMERGENCY',
+        package: pkg as unknown as object,
+        specialtyRequired: specialty,
+      },
+      select: { id: true, assignedDoctorId: true },
     });
-    caseId = created.id;
-    await assignCase(caseId).catch((e) => {
-      console.warn('[booth-turn] assignCase failed:', (e as Error).message);
-    });
+    caseId = upserted.id;
+    // Only attempt routing when the case isn't already assigned to someone.
+    if (!upserted.assignedDoctorId) {
+      await assignCase(caseId).catch((e) => {
+        console.warn('[booth-turn] assignCase failed:', (e as Error).message);
+      });
+    }
   }
 
   const { replyText, replyAudioUrl } = await speakReply(
@@ -300,7 +311,11 @@ async function askNextQuestion(args: {
   ctx: BoothContext;
   history: HistoryLite[];
   categories: string[];
+  patient?: { sex?: 'MALE' | 'FEMALE' | 'OTHER'; age?: number };
 }): Promise<PlannedQuestion | null> {
+  // Track which questions the patient answered YES to, so chained follow-ups
+  // ("which medicine?" after "allergic to any?") only unlock after an affirmative.
+  const yesAnswers = (args.ctx.symptomJson?.associated ?? []);
   return planNextQuestion({
     symptomsEn: await patientHistoryText(args.sessionId),
     categories: args.categories,
@@ -309,7 +324,7 @@ async function askNextQuestion(args: {
     flags: args.ctx.flags,
     maxQuestions: MAX_QUESTIONS,
     historySkipMonths: HISTORY_SKIP_MONTHS,
-    patient: { sex: args.ctx.identify?.sex, age: args.ctx.identify?.age },
+    ...(args.patient ? { patient: { ...args.patient, yesAnswers } } : { patient: { yesAnswers } }),
   });
 }
 
@@ -324,6 +339,19 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
   const { ctx, lang } = loaded;
   let session = loaded.session;
 
+  // Session already terminal — EMERGENCY / END / RX_READY are post-questionnaire.
+  // Acknowledge quietly so retried taps don't re-run the whole pipeline and double-create
+  // a Case (unique on sessionId) or walk a dead state machine.
+  if (session.state === 'EMERGENCY' || session.state === 'END') {
+    return {
+      transcript: input.kind === 'voice' ? '' : String(input.answer),
+      replyText: '',
+      replyAudioUrl: '',
+      state: session.state,
+      emergency: session.state === 'EMERGENCY',
+    };
+  }
+
   // 1. Resolve patient text (STT + translate, or tap payload).
   let textOriginal: string;
   let textEn: string;
@@ -335,6 +363,29 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
     const r = await transcribePatient(input.audio, input.mimeType, lang);
     textOriginal = r.textOriginal;
     sttConfidence = r.sttConfidence;
+    // Silent/noisy clip → ask the patient to repeat rather than running the whole turn
+    // on an empty string (Sarvam translate 400s on empty input).
+    if (!textOriginal.trim()) {
+      const { replyText, replyAudioUrl } = await speakReply(
+        'Sorry, I could not hear you. Please press and speak again.',
+        lang,
+        saveFile,
+      );
+      await saveUtterance({
+        sessionId,
+        speaker: 'AI',
+        language: lang,
+        textOriginal: replyText,
+        textEn: 'Sorry, I could not hear you. Please press and speak again.',
+        audioUrl: replyAudioUrl,
+      });
+      return {
+        transcript: '',
+        replyText,
+        replyAudioUrl,
+        state: session.state,
+      };
+    }
     textEn = await toEnglish(textOriginal, lang);
   } else {
     textOriginal = String(input.answer);
@@ -507,6 +558,7 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
         ctx: ctxNext,
         history: loaded.history,
         categories,
+        ...(session.patient ? { patient: { sex: session.patient.sex as 'MALE' | 'FEMALE' | 'OTHER', age: session.patient.age } } : {}),
       });
       if (q) {
         ctxNext.pendingQuestion = q;
@@ -530,6 +582,7 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
         ctx: ctxNext,
         history: loaded.history,
         categories,
+        ...(session.patient ? { patient: { sex: session.patient.sex as 'MALE' | 'FEMALE' | 'OTHER', age: session.patient.age } } : {}),
       });
       if (q) {
         ctxNext.pendingQuestion = q;

@@ -2,10 +2,10 @@ import { z } from 'zod';
 import {
   BANKS,
   flattenBanks,
+  isApplicable,
   nextQuestion,
-  fitsPatient,
   type HistoryLite,
-  type PatientLite,
+  type PatientContext,
   type PlannedQuestion,
   type QuestionItem,
 } from '@nuskha/clinical';
@@ -15,15 +15,34 @@ const SYSTEM = [
   '#agent:question-planner',
   'You plan the next adaptive follow-up question for a rural patient at a health booth.',
   '',
-  'RULES:',
-  '1. Prefer a bank question over generating one. Only generate when NO bank question covers something the patient specifically mentioned.',
-  '2. Ask exactly ONE question. Simple spoken language. Address the patient as "you".',
-  '3. Never ask for a diagnosis, lab name, or medical term. Never prescribe. Never reassure.',
-  '4. Never repeat an id in "asked".',
-  '5. If you generate a question, prefix the id with "gen_" and use kebab-case.',
-  '6. answerType must be YES_NO, NUMBER, CHOICE, or TEXT. CHOICE needs 2–5 simple options.',
-  '7. If nothing useful is left to ask, set id to "__none__".',
-  '8. Never ask about pregnancy unless patient.sex is FEMALE or OTHER (or unknown) and age is 12–50 (or unknown).',
+  'PATIENT CONTEXT comes in the input as `patient: { sex, age }`. Respect it strictly:',
+  '- Never ask a question about pregnancy, menstruation, or gynaecology if sex is MALE.',
+  '- Never ask a question with `requiresSex` that differs from the patient\'s sex.',
+  '- Keep age in mind for childhood / elderly specifics.',
+  '',
+  'STOPPING EARLY — THIS IS IMPORTANT:',
+  '- The input also carries `asked` (count of prior questions) and `budget` (max allowed).',
+  '- Target 3–5 questions total for a typical visit. The patient is sick; do not drag it.',
+  '- Once you have enough context to let the doctor triage (chief complaint + 1 red-flag-adjacent',
+  '   question + 1 history question), RETURN `id: "__none__"`. The doctor fills the rest.',
+  '- Never ask a question whose answer you can already infer. Never fish for symptoms the',
+  '   patient has not mentioned when the current picture is already clear enough.',
+  '- If `asked` is at or above `budget` - 1, return `__none__` unless the next question is',
+  '   genuinely critical (e.g. missed red flag).',
+  '',
+  'BANK vs GENERATED:',
+  '1. Prefer a bank question from `availableQuestions` — it has been clinically reviewed.',
+  '2. Only generate when NO bank question covers something the patient specifically mentioned OR',
+  '   when a reasonable clinical follow-up to the patient\'s last answer is clearly needed.',
+  '3. A generated question MUST be directly tied to something the patient said. Prefix id with "gen_".',
+  '',
+  'HARD RULES:',
+  '- Ask exactly ONE question. Simple spoken language. Address the patient as "you".',
+  '- Never ask for a diagnosis, lab name, or medical term. Never prescribe. Never reassure.',
+  '- Never repeat an id in "asked".',
+  '- Never pick an id that is NOT in `availableQuestions` unless source=generated.',
+  '- answerType must be YES_NO, NUMBER, CHOICE, or TEXT. CHOICE needs 2–5 simple options.',
+  '- When done (3–5 questions, or budget nearly exhausted), set id to "__none__".',
   '',
   'OUTPUT: ONE JSON object: { source: "bank"|"generated", id, textEn, answerType, choices: string[]|null, category, rationale }',
 ].join('\n');
@@ -46,29 +65,29 @@ export type PlanInput = {
   asked: string[];
   history: HistoryLite[];
   flags?: { ruleId: string; label: string }[];
+  patient?: PatientContext;
   maxQuestions: number;
   historySkipMonths: number;
   now?: Date;
-  patient?: PatientLite;
 };
 
-const PREGNANCY_AUDIENCE = { sex: 'FEMALE', minAge: 12, maxAge: 50 } as const;
+/** Same guard as the bank's pregnancy questions, applied to generated questions. */
+const PREGNANCY_GUARD: QuestionItem = { id: 'gen_pregnancy', textEn: '', answerType: 'YES_NO', priority: 0, requiresSex: 'FEMALE', ageMin: 12, ageMax: 55 };
 
 const MS_PER_MONTH = 30.5 * 24 * 60 * 60 * 1000;
 const monthsSince = (recordedAt: Date, now: Date) =>
   (now.getTime() - recordedAt.getTime()) / MS_PER_MONTH;
 
-/** Build the bank candidate list the LLM gets to pick from: drops already-asked + recent-history items. */
+/** Build the bank candidate list the LLM gets to pick from: drops already-asked + recent-history items and sex/age-incompatible items. */
 function candidateBankQuestions(input: PlanInput): Array<QuestionItem & { category: string }> {
   const cats = input.categories.includes('GENERAL')
     ? input.categories
     : [...input.categories, 'GENERAL'];
-  const flat = flattenBanks(cats);
+  const flat = flattenBanks(cats, input.patient);
   const asked = new Set(input.asked);
   const now = input.now ?? new Date();
 
   return flat.filter((q) => {
-    if (!fitsPatient(q, input.patient ?? {})) return false;
     if (asked.has(q.id)) return false;
     if (!q.historyKey) return true;
     const match = input.history.find((h) => h.key === q.historyKey);
@@ -121,10 +140,11 @@ function lookupBankById(id: string): (QuestionItem & { category: string }) | nul
  * Plan the next question using the LLM (rank-then-generate), falling back to the deterministic
  * planner on any failure or when the LLM has no key.
  *
- * The LLM sees the pre-filtered candidate list (recent-history matches already dropped), the
- * patient's symptoms, categories, red-flag matches and historyKeys, then either picks a bank id
- * or proposes a fresh question. Bank picks keep the canonical textEn so TTS cache can still hit.
- * Generated questions bypass the cache (one extra TTS roundtrip) but cover gaps the banks miss.
+ * The LLM sees the pre-filtered candidate list (recent-history matches already dropped, and
+ * sex/age-incompatible questions dropped), the patient's symptoms, categories, red-flag matches
+ * and historyKeys, then either picks a bank id or proposes a fresh question. Bank picks keep the
+ * canonical textEn so TTS cache can still hit. Generated questions bypass the cache but cover
+ * gaps the banks miss.
  */
 export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestion | null> {
   if (input.asked.length >= input.maxQuestions) return null;
@@ -137,6 +157,7 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
       history: input.history,
       maxQuestions: input.maxQuestions,
       historySkipMonths: input.historySkipMonths,
+      ...(input.patient ? { patient: input.patient } : {}),
       ...(input.now ? { now: input.now } : {}),
       ...(input.patient ? { patient: input.patient } : {}),
     });
@@ -148,10 +169,13 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
       system: SYSTEM,
       user: JSON.stringify({
         symptomsEn: input.symptomsEn,
+        patient: input.patient ?? null,
         categories: input.categories,
         asked: input.asked,
+        askedCount: input.asked.length,
+        budget: input.maxQuestions,
+        remaining: Math.max(0, input.maxQuestions - input.asked.length),
         flags: input.flags ?? [],
-        patient: input.patient ?? {},
         historyKeys: input.history.map((h) => ({
           key: h.key,
           status: h.status,
@@ -167,6 +191,7 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
           priority: q.priority,
           ...(q.choices ? { choices: q.choices } : {}),
           ...(q.historyKey ? { historyKey: q.historyKey } : {}),
+          ...(q.requiresSex ? { requiresSex: q.requiresSex } : {}),
         })),
       }),
       schema: PlannerOut,
@@ -189,15 +214,16 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
       console.warn(`[question-planner] LLM picked already-asked id "${out.id}"; falling back.`);
       return fallback();
     }
-    if (!fitsPatient(picked, input.patient ?? {})) {
-      console.warn(`[question-planner] LLM picked "${out.id}", not for this patient; falling back.`);
+    // Belt-and-braces: even if the LLM ignored the pre-filter, enforce sex/age guards here.
+    if (!isApplicable(picked, input.patient)) {
+      console.warn(`[question-planner] LLM picked a question incompatible with patient (${picked.id}); falling back.`);
       return fallback();
     }
     return applyHistoryRewrite(picked, input);
   }
 
-  // Generated questions get the same pregnancy guard as the bank (sex/age audience).
-  if (/pregnan/i.test(out.textEn) && !fitsPatient({ audience: PREGNANCY_AUDIENCE }, input.patient ?? {})) {
+  // Generated questions get the same pregnancy guard as the bank (sex/age guard).
+  if (/pregnan/i.test(out.textEn) && !isApplicable(PREGNANCY_GUARD, input.patient)) {
     return fallback();
   }
 

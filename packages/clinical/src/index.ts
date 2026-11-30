@@ -2,15 +2,15 @@ export { evaluateRedFlags, RED_FLAG_VERSION } from './redflags';
 export type { Flag, VitalsInput } from './redflags';
 export {
   nextQuestion,
-  fitsPatient,
   flattenBanks,
+  isApplicable,
   BANKS,
   KNOWN_CATEGORIES,
 } from './questions';
 export type {
   AnswerType,
   HistoryLite,
-  PatientLite,
+  PatientContext,
   PlannedQuestion,
   QuestionItem,
 } from './questions';

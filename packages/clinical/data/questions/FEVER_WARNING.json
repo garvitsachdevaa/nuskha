@@ -9,6 +9,6 @@
     { "id": "severe_weakness", "textEn": "Are you feeling very weak or unable to stand up?", "answerType": "YES_NO", "priority": 2 },
     { "id": "reduced_urine", "textEn": "Are you passing less urine than usual?", "answerType": "YES_NO", "priority": 3 },
     { "id": "jaundice_eyes", "textEn": "Have your eyes or skin looked yellow?", "answerType": "YES_NO", "priority": 3 },
-    { "id": "pregnant_now", "textEn": "Are you pregnant right now?", "answerType": "YES_NO", "historyKey": "CONDITION:pregnancy", "priority": 1, "audience": { "sex": "FEMALE", "minAge": 12, "maxAge": 50 } }
+    { "id": "pregnant_now", "textEn": "Are you pregnant right now?", "answerType": "YES_NO", "historyKey": "CONDITION:pregnancy", "priority": 1, "requiresSex": "FEMALE", "ageMin": 12, "ageMax": 55 }
   ]
 }
