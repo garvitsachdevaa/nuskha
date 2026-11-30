@@ -11,6 +11,15 @@ function client() {
   return cached;
 }
 
+/** A short, model-readable reason why the last answer was rejected (zod issues or JSON error). */
+function problemOf(e: unknown): string {
+  const issues = (e as { issues?: { path: (string | number)[]; message: string }[] } | null)?.issues;
+  if (Array.isArray(issues) && issues.length) {
+    return issues.slice(0, 8).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
+  }
+  return (e instanceof Error ? e.message : String(e)).slice(0, 300);
+}
+
 export const openaiLlm: LlmProvider = {
   async json<T>({ tier, system, user, schema, maxTokens, effort }: LlmJsonArgs<T>): Promise<T> {
     const model =
@@ -36,7 +45,7 @@ export const openaiLlm: LlmProvider = {
             content:
               attempt === 0
                 ? user
-                : `${user}\n\nYour previous output did not match the JSON schema. Try again.`,
+                : `${user}\n\nYour previous output did not match the JSON schema: ${problemOf(lastErr)}\nFix exactly that and answer again with the complete JSON object.`,
           },
         ],
       });

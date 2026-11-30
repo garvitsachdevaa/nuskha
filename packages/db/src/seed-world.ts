@@ -87,6 +87,9 @@ function ageBand(age: number): string {
 
 const areaOf = (b: BoothRef) => b.block ?? b.district;
 
+/** °C (stored) → °F (shown), as in @nuskha/clinical/temperature (the db package doesn't depend on it). */
+const cToF = (c: number) => Math.round((c * 9 / 5 + 32) * 10) / 10;
+
 // ---------------------------------------------------------------- medicines and complaints
 
 type Med = {
@@ -722,7 +725,7 @@ const ACTIVE: ActiveSpec[] = [
     vitals: { bpSys: 142, bpDia: 90, pulse: 98, spo2: 97, tempC: 38.6, weightKg: 71 },
     oneLine: '52-year-old man with 3 days of fever, worse at night, and body ache; on an unnamed BP medicine.',
     highlights: [
-      { severity: 'IMPORTANT', text: 'Temperature 38.6 °C at the booth, pulse 98', vitals: true },
+      { severity: 'IMPORTANT', text: 'Temperature 101.5 °F at the booth, pulse 98', vitals: true },
       { severity: 'INFO', text: 'BP medicine name not known: ask the family to bring the strip', said: [1] },
     ],
     symptoms: [{ text: 'Fever for 3 days, worse at night', said: [0] }, { text: 'Body ache', said: [0] }, { text: 'No cough, no loose motions', said: [2] }],
@@ -761,7 +764,7 @@ const ACTIVE: ActiveSpec[] = [
     oneLine: '41-year-old man with 4 days of fever, headache and joint pains; fever in many people in his village.',
     highlights: [
       { severity: 'IMPORTANT', text: 'Many fever cases in his village (Miryalaguda fever alert under review)', said: [1] },
-      { severity: 'IMPORTANT', text: 'Temperature 38.9 °C, pulse 104', vitals: true },
+      { severity: 'IMPORTANT', text: 'Temperature 102 °F, pulse 104', vitals: true },
     ],
     symptoms: [{ text: 'Fever for 4 days', said: [0] }, { text: 'Headache and joint pains', said: [0] }, { text: 'No bleeding from the gums', said: [2] }],
     considerations: [{ category: 'Dengue to be excluded', rationale: 'Fever with joint pains during a local fever cluster; platelet count advised.' }, { category: 'Viral fever', rationale: 'No bleeding, no focus of infection.' }],
@@ -816,7 +819,7 @@ const ACTIVE: ActiveSpec[] = [
     points: ['Fever for 3 days', 'Playing, eating a little less'],
     vitals: { pulse: 110, tempC: 38.3, weightKg: 26 },
     oneLine: '9-year-old boy with 3 days of fever, active and eating a little less.',
-    highlights: [{ severity: 'INFO', text: 'Temperature 38.3 °C, active child', vitals: true }],
+    highlights: [{ severity: 'INFO', text: 'Temperature 100.9 °F, active child', vitals: true }],
     symptoms: [{ text: 'Fever for 3 days', said: [0] }, { text: 'Active, eating less', said: [1] }],
     considerations: [{ category: 'Viral fever', rationale: 'Active child, short fever.' }],
   },
@@ -887,7 +890,7 @@ async function activeCases(w: WorldInput, now: number, radarRows: RadarRow[]): P
       a.vitals.bpSys && a.vitals.bpDia ? `BP ${a.vitals.bpSys}/${a.vitals.bpDia}` : null,
       a.vitals.pulse ? `pulse ${a.vitals.pulse}` : null,
       a.vitals.spo2 ? `SpO₂ ${a.vitals.spo2}%` : null,
-      a.vitals.tempC ? `${a.vitals.tempC} °C` : null,
+      a.vitals.tempC ? `${cToF(a.vitals.tempC)} °F` : null,
       a.vitals.weightKg ? `${a.vitals.weightKg} kg` : null,
     ].filter(Boolean).join(' · ');
     const historyFacts = patient.history

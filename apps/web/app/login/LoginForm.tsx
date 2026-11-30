@@ -6,7 +6,7 @@
 // Demo mode only: a clearly marked "Demo accounts" box lists the accounts that can log in here; one
 // click logs in (no typing). It is styled as a demo aid, never as part of the product.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, FlaskConical, LogIn, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
@@ -63,7 +63,6 @@ function safeNext(next: string | null): string | null {
 }
 
 export function LoginForm({ area }: { area: LoginArea | null }) {
-  const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get('next'));
   const denied = params.get('denied') === '1';
@@ -94,9 +93,14 @@ export function LoginForm({ area }: { area: LoginArea | null }) {
     return () => clearTimeout(id);
   }, [resendIn]);
 
+  /**
+   * Leave the login page with a full page load, not an in-app navigation: the page we came from (e.g.
+   * /doctor) was answered "not logged in → /login" before the login, and Next's client cache would
+   * replay that answer, bouncing the user back here on the first try. `replace` also keeps the login
+   * page out of the Back history.
+   */
   function done(home: string) {
-    router.push(nextFor(next, home));
-    router.refresh();
+    window.location.replace(new URL(nextFor(next, home), window.location.origin).toString());
   }
 
   async function loginStaff(e: FormEvent | null, as?: { email: string; password: string }) {

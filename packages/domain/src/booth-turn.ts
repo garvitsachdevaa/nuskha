@@ -1,6 +1,6 @@
 import { prisma } from '@nuskha/db';
 import type { LangCode, UtteranceResponse } from '@nuskha/contracts';
-import { providers } from '@nuskha/providers';
+import { providers, translateForPatient, translateLinesForPatient } from '@nuskha/providers';
 import {
   evaluateRedFlags,
   categoriesFor,
@@ -79,17 +79,22 @@ async function toEnglish(text: string, lang: LangCode): Promise<string> {
   return providers.translate().translate(text, { from: lang, to: 'en-IN' });
 }
 
-async function fromEnglish(text: string, lang: LangCode): Promise<string> {
+/** The patient the booth is talking to: their sex and age shape the translation (gendered verbs). */
+type Who = { sex?: 'MALE' | 'FEMALE' | 'OTHER'; age?: number } | undefined;
+
+/** What the booth says to the patient, in their language: meaning kept, respectful, right gender. */
+async function fromEnglish(text: string, lang: LangCode, who: Who): Promise<string> {
   if (lang === 'en-IN') return text;
-  return providers.translate().translate(text, { from: 'en-IN', to: lang });
+  return translateForPatient(text, { to: lang, context: { kind: 'reply', ...(who ? { addressee: who } : {}) } });
 }
 
 async function speakReply(
   textEn: string,
   lang: LangCode,
   saveFile: SaveFile,
+  who?: Who,
 ): Promise<{ replyText: string; replyAudioUrl: string }> {
-  const replyText = await fromEnglish(textEn, lang);
+  const replyText = await fromEnglish(textEn, lang, who);
   const tts = await providers.tts().tts(replyText, { language: lang });
   const ext = tts.mimeType.includes('mpeg') ? 'mp3' : tts.mimeType.includes('ogg') ? 'ogg' : 'wav';
   const replyAudioUrl = await saveFile(tts.audio, ext, 'audio');
@@ -165,7 +170,7 @@ export async function enterEmergency(opts: {
   flags: Flag[];
   cite: EmergencyCite | null;
   chiefComplaintEn?: string;
-  reply: { textEn: string; lang: LangCode; saveFile: SaveFile };
+  reply: { textEn: string; lang: LangCode; saveFile: SaveFile; who?: Who };
   currentState: State;
 }): Promise<{ replyText: string; replyAudioUrl: string; caseId: string | null }> {
   const ctxNext: BoothContext = {
@@ -246,6 +251,7 @@ export async function enterEmergency(opts: {
     opts.reply.textEn,
     opts.reply.lang,
     opts.reply.saveFile,
+    opts.reply.who,
   );
   await saveUtterance({
     sessionId: opts.sessionId,
@@ -300,13 +306,14 @@ function narrativeOf(ctx: BoothContext): string {
  * One combined read-back of the key details (R6) as bullet points, instead of one read-back per
  * field. Translates the points for the screen; the spoken text reads them out for non-readers.
  */
-async function pointsReadBack(ctx: BoothContext, lang: LangCode, leadEn = ''): Promise<BoothContext> {
+async function pointsReadBack(ctx: BoothContext, lang: LangCode, leadEn = '', who?: Who): Promise<BoothContext> {
   const points = ctx.intake?.points ?? [];
   if (!ctx.intake || points.length === 0) return ctx;
   let pointsPatient = points;
   if (lang !== 'en-IN') {
     try {
-      pointsPatient = await Promise.all(points.map((p) => fromEnglish(p, lang)));
+      // All points in one go, as facts the patient said ("No vomiting" stays a fact, never an order).
+      pointsPatient = await translateLinesForPatient(points, { to: lang, context: { kind: 'points', ...(who ? { addressee: who } : {}) } });
     } catch (e) {
       console.warn('[booth-turn] translating points failed; showing English:', (e as Error).message);
     }
@@ -345,7 +352,7 @@ async function finishIntake(ctx: BoothContext, loaded: { lang: LangCode; history
       };
     }
   }
-  return pointsReadBack(next, loaded.lang);
+  return pointsReadBack(next, loaded.lang, '', loaded.patient);
 }
 
 /**
@@ -393,7 +400,7 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
     // on an empty string (Sarvam translate 400s on empty input).
     if (!textOriginal.trim()) {
       const sorryEn = 'Sorry, I could not hear you. Please press and speak again.';
-      const { replyText, replyAudioUrl } = await speakReply(sorryEn, lang, saveFile);
+      const { replyText, replyAudioUrl } = await speakReply(sorryEn, lang, saveFile, patient);
       await saveUtterance({ sessionId, speaker: 'AI', language: lang, textOriginal: replyText, textEn: sorryEn, audioUrl: replyAudioUrl });
       return { transcript: '', replyText, replyAudioUrl, state: session.state };
     }
@@ -476,7 +483,7 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
         label: `Patient said: "${(pending && pendingParsed?.kind === 'YES' ? `yes to "${pending.textEn}"` : textEn).slice(0, 120)}"`,
       },
       chiefComplaintEn: ctx.intake?.storyEn ?? textEn,
-      reply: { textEn: EMERGENCY_REPLY_EN, lang, saveFile },
+      reply: { textEn: EMERGENCY_REPLY_EN, lang, saveFile, who: patient },
       currentState: session.state,
     });
     const teleManas = allFlags.some((f) => f.action === 'TELE_MANAS');
@@ -497,7 +504,7 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
   let readBackResponse: UtteranceResponse['readBack'] | undefined;
   const reply = async (): Promise<UtteranceResponse> => {
     await updateContext(sessionId, ctxNext);
-    const { replyText, replyAudioUrl } = await speakReply(replyEn, lang, saveFile);
+    const { replyText, replyAudioUrl } = await speakReply(replyEn, lang, saveFile, patient);
     await saveUtterance({ sessionId, speaker: 'AI', language: lang, textOriginal: replyText, textEn: replyEn, audioUrl: replyAudioUrl });
     return {
       transcript: textOriginal,
@@ -615,7 +622,7 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
       ctxNext.pendingQuestion = first;
       replyEn = `${ack} ${first.textEn}`;
     } else if (intake.points.length) {
-      ctxNext = await pointsReadBack(ctxNext, lang, ack);
+      ctxNext = await pointsReadBack(ctxNext, lang, ack, patient);
       if (ctxNext.readBack) askReadBack(ctxNext.readBack);
     } else {
       await toVitals('ADAPTIVE_QUESTIONS', CONTINUE_TO_VITALS_EN);
@@ -664,7 +671,7 @@ export async function openingPrompt(args: {
 }): Promise<{ text: string; audioUrl: string; state: string }> {
   const session = await prisma.boothSession.findUnique({
     where: { id: args.sessionId },
-    select: { state: true, language: true },
+    select: { state: true, language: true, patient: { select: { sex: true, age: true } } },
   });
   if (!session) throw new Error(`Booth session ${args.sessionId} not found`);
   const lang = (session.language ?? MIN_SAFE_LANG) as LangCode;
@@ -674,7 +681,7 @@ export async function openingPrompt(args: {
   });
   if (existing) return { text: existing.textOriginal, audioUrl: existing.audioUrl ?? '', state: session.state };
   if (session.state !== 'CHIEF_COMPLAINT') return { text: '', audioUrl: '', state: session.state };
-  const { replyText, replyAudioUrl } = await speakReply(STRUCTURED_INTAKE_OPENING_EN, lang, args.saveFile);
+  const { replyText, replyAudioUrl } = await speakReply(STRUCTURED_INTAKE_OPENING_EN, lang, args.saveFile, patientCtxOf(session));
   await saveUtterance({
     sessionId: args.sessionId,
     speaker: 'AI',

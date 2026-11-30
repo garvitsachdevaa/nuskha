@@ -10,6 +10,7 @@ import type { Fact } from '@nuskha/contracts';
 import { langMeta } from '@nuskha/i18n/lang-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { cToF, formatTempF } from '@nuskha/clinical/temperature';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { toast } from '@/components/ui/toaster';
@@ -463,7 +464,7 @@ function VitalsInline({ v }: { v: VitalsView }) {
     v.bpSys != null && v.bpDia != null ? `BP ${v.bpSys}/${v.bpDia}` : null,
     v.pulse != null ? `Pulse ${v.pulse}` : null,
     v.spo2 != null ? `SpO₂ ${v.spo2}%` : null,
-    v.tempC != null ? `${v.tempC} °C` : null,
+    v.tempC != null ? formatTempF(v.tempC) : null,
   ].filter(Boolean);
   return <bdi dir="ltr">{parts.join(' · ') || 'No readings'}</bdi>;
 }
@@ -473,7 +474,7 @@ function VitalTiles({ v }: { v: VitalsView }) {
     ['Blood pressure', v.bpSys != null && v.bpDia != null ? `${v.bpSys}/${v.bpDia}` : null, 'mmHg', v.bpSys != null && (v.bpSys >= 140 || v.bpSys < 90)],
     ['Pulse', v.pulse?.toString() ?? null, 'bpm', v.pulse != null && (v.pulse > 100 || v.pulse < 60)],
     ['SpO₂', v.spo2?.toString() ?? null, '%', v.spo2 != null && v.spo2 < 95],
-    ['Temperature', v.tempC?.toString() ?? null, '°C', v.tempC != null && v.tempC >= 37.8],
+    ['Temperature', v.tempC != null ? String(cToF(v.tempC)) : null, '°F', v.tempC != null && cToF(v.tempC) >= 100],
     ['Weight', v.weightKg?.toString() ?? null, 'kg', false],
   ];
   return (

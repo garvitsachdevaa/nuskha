@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@nuskha/db';
-import { providers } from '@nuskha/providers';
-import { evaluateRedFlags, type VitalsInput } from '@nuskha/clinical';
+import { providers, translateForPatient } from '@nuskha/providers';
+import { cToF, evaluateRedFlags, type VitalsInput } from '@nuskha/clinical';
 import { enterEmergency } from '@nuskha/domain';
 import { withKeyHandling } from '@/lib/api';
 import { audit } from '@/lib/audit';
 import { requireRole } from '@/lib/auth';
 import { saveFile } from '@/lib/storage';
-import { guard, transition } from '../_shared';
+import { addresseeOf, guard, transition } from '../_shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +41,11 @@ function validateRanges(v: VitalsInput): string[] {
     const val = v[key];
     if (val === undefined) continue;
     if (val < range.min || val > range.max) {
-      reasons.push(`${field} out of range (${range.min}-${range.max})`);
+      reasons.push(
+        key === 'tempC'
+          ? `temperature out of range (${cToF(range.min)}-${cToF(range.max)} °F)`
+          : `${field} out of range (${range.min}-${range.max})`,
+      );
     }
   }
   return reasons;
@@ -137,7 +141,8 @@ export const POST = withKeyHandling(
       const lang = (g.session.language ?? 'en-IN') as 'en-IN';
       const ackEn = empty ? 'Thank you.' : 'Your readings are saved.';
       // Speak it in the patient's language (it used to be English text in the patient's voice).
-      const ack = lang === 'en-IN' ? ackEn : await providers.translate().translate(ackEn, { from: 'en-IN', to: lang }).catch(() => ackEn);
+      const who = await addresseeOf(g.session);
+      const ack = lang === 'en-IN' ? ackEn : await translateForPatient(ackEn, { to: lang, context: { kind: 'reply', ...(who ? { addressee: who } : {}) } }).catch(() => ackEn);
       const tts = await providers.tts().tts(ack, { language: lang });
       const ext = tts.mimeType.includes('mpeg') ? 'mp3' : tts.mimeType.includes('ogg') ? 'ogg' : 'wav';
       audioUrl = await saveFile(tts.audio, ext, 'audio');
@@ -159,6 +164,14 @@ export const GET = withKeyHandling(async (_req: Request, ctx: { params: Promise<
   const { id } = await ctx.params;
   const g = await guard(id);
   if ('response' in g) return g.response;
-  const reading = await providers.device().readVitals();
+  // Hint for the demo device: the patient's age, and whether fever came up in the intake.
+  const patient = g.session.patientId
+    ? await prisma.patient.findUnique({ where: { id: g.session.patientId }, select: { age: true } })
+    : null;
+  const said = [...(g.ctx.intake?.points ?? []), ...(g.ctx.symptomJson?.symptoms ?? []).map((s) => s.name)].join(' ');
+  const reading = await providers.device().readVitals({
+    ...(patient ? { age: patient.age } : {}),
+    fever: /fever|temperature|feverish/i.test(said),
+  });
   return NextResponse.json({ ok: true, reading });
 });

@@ -27,7 +27,7 @@ export const rxInclude = {
       isFirstConsult: true,
       assignedDoctorId: true,
       sessionId: true,
-      patient: { select: { id: true, name: true, preferredLanguage: true } },
+      patient: { select: { id: true, name: true, preferredLanguage: true, sex: true, age: true } },
     },
   },
 } satisfies Prisma.PrescriptionInclude;

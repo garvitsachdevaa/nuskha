@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { LANGS, type LangCode } from '@nuskha/contracts';
-import { KeyNotSetError, providers } from '@nuskha/providers';
+import { KeyNotSetError, providers, translateForPatient, type TranslateContext } from '@nuskha/providers';
 import { STORAGE_ROOT } from '@/lib/storage';
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
@@ -47,6 +47,15 @@ export async function readQuestion(
   if (!text) return { ok: false, error: 'EMPTY_QUESTION' };
   if (text.length > 1000) return { ok: false, error: 'QUESTION_TOO_LONG' };
   return { ok: true, text, language, spoken: false };
+}
+
+/**
+ * Translate text that is said or shown to the patient: keeps meaning, uses the respectful form and
+ * verbs in the patient's gender (see translateForPatient). Throws KeyNotSetError if no key.
+ */
+export async function translateToPatient(text: string, from: LangCode, to: LangCode, context: TranslateContext): Promise<string> {
+  if (from === to) return text;
+  return translateForPatient(text, { from, to, context });
 }
 
 /** Translate between languages; same language → unchanged. Throws KeyNotSetError if no key. */

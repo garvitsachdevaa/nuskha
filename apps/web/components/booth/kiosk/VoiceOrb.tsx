@@ -1,12 +1,12 @@
 'use client';
 // The kiosk microphone: one big round button with four visible states (spec §6.2).
 //  idle      → "Tap to speak"
-//  listening → level ring + timer, "Tap when you finish" (auto-stops at 45 s)
+//  listening → level ring + timer, "Tap when you finish" + an "I'm done" button
 //  thinking  → dots (request in flight)
 //  speaking  → waveform + "AI voice" tag (R14)
-// `long` is for answers that take time (the patient's whole story, a correction): the mic waits through
-// longer pauses, allows up to 3 minutes (long audio is transcribed in pieces) and shows an "I'm done"
-// button, so the patient is not cut off while thinking.
+// Every booth mic waits through pauses (patients stop to think; elderly patients speak slowly), allows
+// up to 3 minutes (long audio is transcribed in pieces) and ends when the patient taps "I'm done".
+// `digits` (a phone/ABHA number or an age) stops a little sooner after the last number.
 import { Check, Mic, Sparkles, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -14,10 +14,10 @@ import { useBoothI18n } from '../i18n-context';
 import { useKiosk } from './KioskContext';
 import { useRecorder } from './useRecorder';
 
-/** Short answers (yes/no, a number): stop soon after the patient goes quiet. */
-const SHORT = { maxMs: 45_000, autoStopSilenceMs: 1500 };
-/** Long answers: a pause to think must not end the turn; "I'm done" ends it. */
+/** Speaking: a pause to think must not end the turn; "I'm done" ends it. */
 export const LONG = { maxMs: 180_000, autoStopSilenceMs: 8000 };
+/** Saying numbers: stop 5 s after the last number (or on "I'm done"). */
+export const DIGITS = { maxMs: 60_000, autoStopSilenceMs: 5000 };
 
 function clock(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -29,20 +29,20 @@ export function VoiceOrb({
   busy = false,
   disabled = false,
   size = 'lg',
-  long = false,
+  digits = false,
 }: {
   onAudio: (blob: Blob) => void;
   busy?: boolean;
   disabled?: boolean;
   size?: 'md' | 'lg';
-  /** A long answer (the whole story, a correction): longer pauses, 3 min, an "I'm done" button. */
-  long?: boolean;
+  /** Spoken numbers (phone/ABHA number, age): stops 5 s after the last number. */
+  digits?: boolean;
 }) {
   const { t } = useBoothI18n();
   const { speaking, stopAudio } = useKiosk();
-  const rec = useRecorder({ onAudio, ...(long ? LONG : SHORT) });
+  const rec = useRecorder({ onAudio, ...(digits ? DIGITS : LONG) });
   const state: 'idle' | 'listening' | 'thinking' | 'speaking' = rec.recording ? 'listening' : busy ? 'thinking' : speaking ? 'speaking' : 'idle';
-  // Long answers count up (a countdown rushes the patient); short ones count down.
+  // The timer counts up: a countdown rushes the patient.
   const dim = size === 'lg' ? 'size-40' : 'size-28';
 
   const label = {
@@ -104,10 +104,10 @@ export function VoiceOrb({
       </p>
       {state === 'listening' && (
         <p className="text-body tabular-nums text-secondary-foreground" aria-hidden>
-          <bdi dir="ltr">{long ? clock(rec.elapsed) : clock(rec.maxMs - rec.elapsed)}</bdi>
+          <bdi dir="ltr">{clock(rec.elapsed)}</bdi>
         </p>
       )}
-      {state === 'listening' && long && (
+      {state === 'listening' && (
         <>
           <Button type="button" size="kiosk" variant="primary" onClick={rec.stop}>
             <Check aria-hidden />

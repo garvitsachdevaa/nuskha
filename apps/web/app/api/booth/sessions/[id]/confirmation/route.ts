@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
+import { cToF } from '@nuskha/clinical';
 import { z } from 'zod';
 import { prisma } from '@nuskha/db';
-import { providers } from '@nuskha/providers';
+import { providers, translateForPatient } from '@nuskha/providers';
 import type { LangCode } from '@nuskha/contracts';
 import { readContext } from '@nuskha/domain';
 import { withKeyHandling } from '@/lib/api';
@@ -68,7 +69,7 @@ async function buildLines(sessionId: string): Promise<{ lines: ConfirmationLine[
       v.bpSys && v.bpDia ? `BP ${v.bpSys}/${v.bpDia}` : null,
       v.pulse ? `pulse ${v.pulse}` : null,
       v.spo2 ? `oxygen ${v.spo2}%` : null,
-      v.tempC ? `temperature ${v.tempC}°C` : null,
+      v.tempC ? `temperature ${cToF(v.tempC)} °F` : null,
     ].filter(Boolean);
     if (bits.length) {
       linesEn.push({
@@ -88,14 +89,14 @@ async function buildLines(sessionId: string): Promise<{ lines: ConfirmationLine[
 
   // Translate + TTS each line. Any provider failure yields a line with audioUrl=null so the
   // UI can still display the text; the operator can read it aloud as a last resort.
-  const translate = providers.translate();
   const tts = providers.tts();
+  const who = session.patient ? { sex: session.patient.sex as 'MALE' | 'FEMALE' | 'OTHER', age: session.patient.age } : undefined;
   const lines: ConfirmationLine[] = [];
   for (const ln of linesEn) {
     let textPatient = ln.textEn;
     if (lang !== 'en-IN') {
       try {
-        textPatient = await translate.translate(ln.textEn, { from: 'en-IN', to: lang });
+        textPatient = await translateForPatient(ln.textEn, { to: lang, context: { kind: 'points', ...(who ? { addressee: who } : {}) } });
       } catch {
         textPatient = ln.textEn;
       }

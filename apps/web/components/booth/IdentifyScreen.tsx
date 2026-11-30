@@ -266,7 +266,7 @@ export function IdentifyScreen({ sessionId, onDone }: { sessionId: string; onDon
             ))}
           </div>
         )}
-        <VoiceOrb onAudio={(b) => void voiceDigits(b)} busy={busy} size="md" />
+        <VoiceOrb onAudio={(b) => void voiceDigits(b)} busy={busy} size="md" digits />
         {heard && (
           <p lang="en" dir="ltr" className="text-small text-secondary-foreground">
             Heard: &ldquo;{heard.slice(0, 80)}&rdquo;
