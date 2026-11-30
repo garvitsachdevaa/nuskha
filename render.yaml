@@ -1,0 +1,139 @@
+# Render Blueprint: Nuskha on Render's FREE tier (demo deployment).
+# Creates: Postgres (free, expires after 30 days), the Next.js web app, and the realtime worker.
+# Free tier limits: services sleep after 15 min idle (first request ~1 min), and there is no disk,
+# so saved audio / uploaded reports are lost on every restart, sleep or redeploy.
+#
+# Secrets and the two public URLs are `sync: false`: Render asks for them when you create the
+# Blueprint. Never put real keys in this file (CLAUDE.md).
+
+databases:
+  - name: nuskha-db
+    plan: free
+    databaseName: nuskha
+    user: nuskha
+
+envVarGroups:
+  - name: nuskha-shared
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: INTERNAL_SECRET
+        generateValue: true
+      - key: DEMO_MODE
+        value: "true"
+      - key: STORAGE_DIR
+        value: /repo/storage
+      - key: STT_PROVIDER
+        value: auto
+      - key: TTS_PROVIDER
+        value: auto
+      - key: TRANSLATE_PROVIDER
+        value: auto
+      - key: LLM_PROVIDER
+        value: auto
+      - key: OCR_PROVIDER
+        value: auto
+      - key: TELEPHONY_PROVIDER
+        value: auto
+      - key: DEVICE_PROVIDER
+        value: manual
+      - key: VIDEO_PROVIDER
+        value: mock
+      - key: LLM_MODEL_SMART
+        value: gpt-5
+      - key: LLM_MODEL_FAST
+        value: gpt-5-mini
+      - key: OPENAI_STT_MODEL
+        value: gpt-4o-transcribe
+      - key: OPENAI_TTS_MODEL
+        value: gpt-4o-mini-tts
+      - key: OPENAI_TTS_VOICE
+        value: alloy
+      - key: SARVAM_STT_MODEL
+        value: saarika:v2.5
+      - key: SARVAM_TTS_MODEL
+        value: bulbul:v3
+      - key: SARVAM_TRANSLATE_MODEL
+        value: sarvam-translate:v1
+      - key: ELEVENLABS_TTS_MODEL
+        value: eleven_multilingual_v2
+      - key: ELEVENLABS_STT_MODEL
+        value: scribe_v1
+      - key: JITSI_BASE_URL
+        value: https://meet.jit.si
+      - key: DEMO_OTP
+        value: "123456"
+
+services:
+  # Next.js app (booth, doctor, gov, patient, print, verify). Runs DB migrations + seeds an empty DB on start.
+  - type: web
+    name: nuskha-web
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    dockerCommand: sh -c "pnpm --filter @nuskha/db run deploy-and-seed && pnpm --filter @nuskha/web start"
+    healthCheckPath: /api/health
+    envVars:
+      - fromGroup: nuskha-shared
+      - key: PORT
+        value: "3000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nuskha-db
+          property: connectionString
+      # This service's public URL, e.g. https://nuskha-web.onrender.com (used for QR / verify links).
+      - key: APP_BASE_URL
+        sync: false
+      # The worker's public URL, e.g. https://nuskha-realtime.onrender.com (browser realtime + server emits).
+      - key: PUBLIC_REALTIME_URL
+        sync: false
+      - key: REALTIME_INTERNAL_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID_HI
+        sync: false
+      - key: ELEVENLABS_VOICE_ID_TE
+        sync: false
+
+  # Socket.IO realtime server + scheduled jobs (SLA, reminders, check-ins, radar).
+  - type: web
+    name: nuskha-realtime
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    dockerCommand: pnpm --filter @nuskha/worker start
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: nuskha-shared
+      - key: PORT
+        value: "4001"
+      - key: REALTIME_PORT
+        value: "4001"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nuskha-db
+          property: connectionString
+      # The web app's public URL (allowed origin for browser sockets).
+      - key: APP_BASE_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
