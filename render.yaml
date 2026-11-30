@@ -9,6 +9,8 @@
 databases:
   - name: nuskha-db
     plan: free
+    # Must match the services' region: the internal connection string only works within one region.
+    region: singapore
     databaseName: nuskha
     user: nuskha
 
