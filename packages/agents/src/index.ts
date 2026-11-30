@@ -6,6 +6,7 @@ export {
   runStructuredIntake,
   sanitiseFollowUps,
   cleanPoints,
+  safeAcknowledgement,
   StructuredIntakeOut,
   STRUCTURED_INTAKE_OPENING_EN,
   type StructuredIntake,

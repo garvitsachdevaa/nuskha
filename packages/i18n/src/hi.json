@@ -224,7 +224,9 @@
       "speaking": "बोल रहा है",
       "you": "आप",
       "assistant": "नुस्ख़ा सहायक (AI)",
-      "aiVoice": "AI आवाज़"
+      "aiVoice": "AI आवाज़",
+      "done": "हो गया",
+      "takeYourTime": "आराम से बताइए। सब बता दें, तब “हो गया” दबाएँ।"
     },
     "vitalsTitle": "जाँच",
     "reports": {

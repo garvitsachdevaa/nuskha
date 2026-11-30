@@ -1,7 +1,13 @@
 // Structured intake: one-go story → record + read-back + only the follow-ups that matter.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { categoriesMentionedIn } from '@nuskha/clinical';
-import { cleanPoints, runStructuredIntake, sanitiseFollowUps, STRUCTURED_INTAKE_OPENING_EN } from './structured-intake';
+import {
+  cleanPoints,
+  runStructuredIntake,
+  safeAcknowledgement,
+  sanitiseFollowUps,
+  STRUCTURED_INTAKE_OPENING_EN,
+} from './structured-intake';
 
 beforeAll(() => {
   process.env.LLM_PROVIDER = 'mock';
@@ -73,6 +79,26 @@ describe('structured intake', () => {
   it('the opening question asks for the whole story in one go', () => {
     for (const w of ['since when', 'better or worse', 'medicines', 'allergies']) {
       expect(STRUCTURED_INTAKE_OPENING_EN).toContain(w);
+    }
+  });
+
+  it('keeps a warm, plain acknowledgement of the story', () => {
+    const ack = 'Thank you for telling me. Burning in your chest for three days, that must be uncomfortable.';
+    expect(safeAcknowledgement(`  ${ack}  `)).toBe(ack);
+  });
+
+  it('drops an acknowledgement that reassures, guesses a cause, advises or asks (R1)', () => {
+    for (const bad of [
+      "Thank you. Don't worry, it is nothing serious.",
+      'Thank you. You are fine.',
+      'This sounds like acidity.',
+      'It might be an infection.',
+      'You should take rest and drink water.',
+      'Thank you for telling me. Since when is it there?',
+      'x'.repeat(301),
+      '   ',
+    ]) {
+      expect(safeAcknowledgement(bad)).toBe('');
     }
   });
 });
