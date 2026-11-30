@@ -27,7 +27,7 @@ export type ConsentType = 'DATA' | 'SHARE_DOCTOR' | 'CALLS' | 'RADAR' | 'VIDEO';
 
 export function postConsent(
   id: string,
-  body: { type: ConsentType; granted: boolean; capturedVia: 'VOICE' | 'BUTTON' | 'THUMB' },
+  body: { type: ConsentType; granted: boolean; capturedVia: 'VOICE' | 'BUTTON' | 'THUMB' | 'OPERATOR_ASSISTED' },
 ) {
   return fetchJson<{
     ok: true;
@@ -113,11 +113,12 @@ export type VitalsPayload = {
   source?: 'MANUAL' | 'DEVICE';
 };
 
-export function postVitals(id: string, body: VitalsPayload) {
+export function postVitals(id: string, body: VitalsPayload & { skipReason?: string }) {
   return fetchJson<{
     ok: true;
     state: string;
     vitalsId?: string;
+    skipped?: boolean;
     replyAudioUrl?: string;
     emergency?: boolean;
     caseId?: string | null;

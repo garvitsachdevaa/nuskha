@@ -12,6 +12,15 @@ const Body = z
   })
   .optional();
 
+/** Red-flag reasons for the operator strip on the emergency screen (English labels). */
+export const GET = withKeyHandling(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  const { id } = await ctx.params;
+  const g = await guard(id);
+  if ('response' in g) return g.response;
+  const flags = (g.ctx.flags ?? []).map((f) => f.label).filter(Boolean);
+  return NextResponse.json({ flags: [...new Set(flags)] });
+});
+
 /**
  * Operator-triggered emergency. Pure state flip here; booth-turn.ts (D4) runs the
  * full emergency handler (Case creation, routing, Tele-MANAS branch). This route

@@ -120,6 +120,7 @@ enum CaptureMethod {
   VOICE
   BUTTON
   THUMB
+  OPERATOR_ASSISTED // AI-draft language: operator explained consent; text stored as v1-draft (R12)
 }
 
 enum CallType {

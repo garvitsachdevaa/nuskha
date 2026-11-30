@@ -71,6 +71,9 @@ export type PlanInput = {
   now?: Date;
 };
 
+/** Same guard as the bank's pregnancy questions, applied to generated questions. */
+const PREGNANCY_GUARD: QuestionItem = { id: 'gen_pregnancy', textEn: '', answerType: 'YES_NO', priority: 0, requiresSex: 'FEMALE', ageMin: 12, ageMax: 55 };
+
 const MS_PER_MONTH = 30.5 * 24 * 60 * 60 * 1000;
 const monthsSince = (recordedAt: Date, now: Date) =>
   (now.getTime() - recordedAt.getTime()) / MS_PER_MONTH;
@@ -156,6 +159,7 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
       historySkipMonths: input.historySkipMonths,
       ...(input.patient ? { patient: input.patient } : {}),
       ...(input.now ? { now: input.now } : {}),
+      ...(input.patient ? { patient: input.patient } : {}),
     });
 
   let out: PlannerOut;
@@ -216,6 +220,11 @@ export async function planNextQuestion(input: PlanInput): Promise<PlannedQuestio
       return fallback();
     }
     return applyHistoryRewrite(picked, input);
+  }
+
+  // Generated questions get the same pregnancy guard as the bank (sex/age guard).
+  if (/pregnan/i.test(out.textEn) && !isApplicable(PREGNANCY_GUARD, input.patient)) {
+    return fallback();
   }
 
   // generated: trust the LLM payload; surface it with source='generated' so the caller knows it skips TTS cache

@@ -1,27 +1,36 @@
 'use client';
+// Add a doctor in a side drawer (the table stays in place). Errors are shown with the form.
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { LANG_NAMES, LANGS, SPECIALTIES } from '@nuskha/contracts';
+import { Plus } from 'lucide-react';
+import { LANGS, SPECIALTIES } from '@nuskha/contracts';
+import { langMeta } from '@nuskha/i18n/lang-meta';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/input';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { toast } from '@/components/ui/toaster';
+import { Callout } from '@/components/shared/status';
 import { fetchJson } from '@/lib/fetchJson';
+import { cn } from '@/lib/cn';
 
-const empty = { name: '', qualification: '', registrationNumber: '', council: '', phone: '' };
+const empty = { name: '', qualification: '', registrationNumber: '', council: 'Telangana State Medical Council', phone: '' };
 
 export function AddDoctorForm() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(empty);
   const [specialties, setSpecialties] = useState<string[]>([]);
-  const [languages, setLanguages] = useState<string[]>([]);
+  const [languages, setLanguages] = useState<string[]>(['te-IN', 'en-IN']);
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
-    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setErrors([]);
+    if (specialties.length === 0 || languages.length === 0) return setErrors(['Choose at least one specialty and one language.']);
+    setBusy(true);
     const r = await fetchJson<{ doctor: { id: string } }>('/api/gov/doctors', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -29,87 +38,87 @@ export function AddDoctorForm() {
     });
     setBusy(false);
     if (r.ok) {
+      toast.success(`${f.name} added`, { description: 'Verify the registration before they receive cases.' });
       setF(empty);
       setSpecialties([]);
-      setLanguages([]);
       setOpen(false);
       router.refresh();
       return;
     }
     const body = 'body' in r ? (r.body as { reasons?: string[] } | undefined) : undefined;
-    setErrors(body?.reasons ?? ['Could not add doctor.']);
+    setErrors(body?.reasons ?? ['Could not add the doctor.']);
   }
 
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)} className="self-start rounded-lg bg-neutral-900 px-4 py-2 text-white">
-        + Add doctor
-      </button>
-    );
-  }
-
-  const input = 'w-full rounded-md border border-neutral-300 px-3 py-2';
-  const chip = (on: boolean) =>
-    `rounded-full border px-3 py-1 text-sm ${on ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300'}`;
+  const chip = (on: boolean) => cn('rounded-full border px-3 py-1 text-small', on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-card hover:bg-muted');
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 rounded-xl border border-neutral-200 p-5">
-      <h2 className="text-lg font-semibold">Add doctor</h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {(
-          [
-            ['name', 'Full name', 'Dr. P. Kumar'],
-            ['qualification', 'Qualification', 'MBBS, MD (General Medicine)'],
-            ['registrationNumber', 'Registration number', 'TSMC/11111'],
-            ['council', 'Medical council', 'Telangana State Medical Council'],
-            ['phone', 'Phone (optional)', '10 digits'],
-          ] as const
-        ).map(([k, label, ph]) => (
-          <label key={k} className="flex flex-col gap-1 text-sm">
-            {label}
-            <input className={input} placeholder={ph} value={f[k]}
-              onChange={(e) => setF({ ...f, [k]: e.target.value })} required={k !== 'phone'} />
-          </label>
-        ))}
-      </div>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm">Specialties</legend>
-        <div className="flex flex-wrap gap-2">
-          {SPECIALTIES.map((s) => (
-            <button type="button" key={s} className={chip(specialties.includes(s))}
-              aria-pressed={specialties.includes(s)} onClick={() => toggle(specialties, setSpecialties, s)}>
-              {s}
-            </button>
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <Button>
+          <Plus aria-hidden /> Add doctor
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="end" className="w-[min(100vw,36rem)]">
+        <SheetHeader>
+          <SheetTitle>Add doctor</SheetTitle>
+          <SheetDescription>New doctors start unverified and receive no cases until verified.</SheetDescription>
+        </SheetHeader>
+        <form onSubmit={submit} className="flex flex-col gap-4 px-5 pb-6">
+          {(
+            [
+              ['name', 'Full name', 'Dr. P. Kumar'],
+              ['qualification', 'Qualification', 'MBBS, MD (General Medicine)'],
+              ['registrationNumber', 'Registration number', 'TSMC/11111'],
+              ['council', 'Medical council', 'Telangana State Medical Council'],
+              ['phone', 'Phone (optional)', '10 digits'],
+            ] as const
+          ).map(([k, label, ph]) => (
+            <Field key={k} id={`doc-${k}`} label={label}>
+              <Input placeholder={ph} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required={k !== 'phone'} inputMode={k === 'phone' ? 'tel' : undefined} />
+            </Field>
           ))}
-        </div>
-      </fieldset>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm">Languages</legend>
-        <div className="flex flex-wrap gap-2">
-          {LANGS.map((l) => (
-            <button type="button" key={l} className={chip(languages.includes(l))}
-              aria-pressed={languages.includes(l)} onClick={() => toggle(languages, setLanguages, l)}>
-              {LANG_NAMES[l]} <span className="opacity-60">({l})</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      {errors.length > 0 && (
-        <ul role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-          {errors.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      )}
-      <p className="text-xs text-neutral-500">New doctors start unverified and receive no cases until verified.</p>
-      <div className="flex gap-2">
-        <button disabled={busy} className="rounded-lg bg-neutral-900 px-4 py-2 text-white disabled:opacity-50">
-          {busy ? 'Saving…' : 'Save doctor'}
-        </button>
-        <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-4 py-2 text-neutral-600">
-          Cancel
-        </button>
-      </div>
-    </form>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-small font-medium">Specialties</legend>
+            <div className="flex flex-wrap gap-2">
+              {SPECIALTIES.map((s) => (
+                <button type="button" key={s} className={chip(specialties.includes(s))} aria-pressed={specialties.includes(s)} onClick={() => toggle(specialties, setSpecialties, s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-small font-medium">Languages the doctor speaks</legend>
+            <div className="flex flex-wrap gap-2">
+              {LANGS.map((l) => {
+                const m = langMeta(l);
+                return (
+                  <button type="button" key={l} className={chip(languages.includes(l))} aria-pressed={languages.includes(l)} onClick={() => toggle(languages, setLanguages, l)}>
+                    {m.englishName}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+          {errors.length > 0 && (
+            <Callout tone="critical" title="Please fix the following">
+              <ul className="list-disc ps-5">
+                {errors.map((e) => (
+                  <li key={e}>{e}</li>
+                ))}
+              </ul>
+            </Callout>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={busy}>
+              Save doctor
+            </Button>
+          </div>
+        </form>
+      </SheetContent>
+    </Sheet>
   );
 }

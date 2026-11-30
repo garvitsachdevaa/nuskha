@@ -83,11 +83,13 @@ describe.skipIf(!dbUp)('verifyPrescription (DB)', () => {
     await prisma.$disconnect();
   });
 
-  it('a signed prescription shows only doctor, registration, date and medicines', async () => {
+  it('a signed prescription shows only doctor, registration, date, medicines, Rx number, facility and a minimal match key', async () => {
     const r = await verifyPrescription(ids.signedToken);
     expect(r.found).toBe(true);
     if (!r.found) return;
-    expect(Object.keys(r).sort()).toEqual(['council', 'doctorName', 'found', 'medicines', 'registrationNumber', 'signedAt']);
+    expect(Object.keys(r).sort()).toEqual(['council', 'doctorName', 'facility', 'found', 'medicines', 'patient', 'registrationNumber', 'rxNo', 'signedAt', 'validUntil']);
+    // Match key only: initials, age, sex. Never the name, phone or address (checked below).
+    expect(Object.keys(r.patient).sort()).toEqual(['age', 'initials', 'sex']);
     expect(r).toMatchObject({ doctorName: 'Dr. Verify', registrationNumber: 'TSMC/V1' });
     expect(r.medicines[0]).toMatchObject({ medicineGeneric: 'Paracetamol', frequency: '1-0-1', durationDays: 3, allowedAlternatives: ['Dolo'] });
     const text = JSON.stringify(r);

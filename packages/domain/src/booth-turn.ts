@@ -21,7 +21,7 @@ import { assertTransition, type State } from './session-machine';
 import { readContext, type BoothContext } from './booth-context';
 
 const STT_CONFIDENCE_THRESHOLD = Number(process.env.STT_CONFIDENCE_THRESHOLD ?? '0.7');
-const MAX_QUESTIONS = Number(process.env.MAX_QUESTIONS ?? '12');
+const MAX_QUESTIONS = Number(process.env.MAX_QUESTIONS ?? '8');
 const HISTORY_SKIP_MONTHS = Number(process.env.HISTORY_SKIP_MONTHS ?? '12');
 
 export type SaveFile = (buf: Buffer, ext: string, folder?: string) => Promise<string>;

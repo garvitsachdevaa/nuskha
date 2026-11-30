@@ -1,11 +1,9 @@
 'use client';
 import dynamic from 'next/dynamic';
+import { Skeleton } from '@/components/ui/controls';
 import type { BoothPin } from './BoothMap';
 
-const BoothMap = dynamic(() => import('./BoothMap'), {
-  ssr: false,
-  loading: () => <div className="flex h-80 items-center justify-center rounded-xl bg-neutral-100 text-neutral-500">Loading map…</div>,
-});
+const BoothMap = dynamic(() => import('./BoothMap'), { ssr: false, loading: () => <Skeleton className="h-96 w-full" /> });
 
 export function BoothMapLoader({ booths }: { booths: BoothPin[] }) {
   return <BoothMap booths={booths} />;

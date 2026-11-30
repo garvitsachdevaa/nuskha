@@ -166,7 +166,7 @@ export type RadarCell = {
  */
 export async function radarCells(
   opts: { windowDays?: number; cluster?: string; district?: string; now?: Date } = {},
-): Promise<{ cells: RadarCell[]; windowDays: number; kMin: number }> {
+): Promise<{ cells: RadarCell[]; windowDays: number; kMin: number; suppressed: { groups: number; cases: number } }> {
   const { kMin, windowDays: defaultWindow } = radarConfig();
   const windowDays = opts.windowDays ?? defaultWindow;
   const now = opts.now ?? new Date();
@@ -189,6 +189,9 @@ export async function radarCells(
     merged.set(key, { district: r.district, areaCode, cluster: r.cluster, count: (prev?.count ?? 0) + r._count._all });
   }
   const visible = [...merged.values()].filter((c) => c.count >= kMin);
+  // R13: say how much is hidden (totals only), so an empty map reads as "private", not "broken".
+  const hidden = [...merged.values()].filter((c) => c.count < kMin);
+  const suppressed = { groups: hidden.length, cases: hidden.reduce((a, c) => a + c.count, 0) };
 
   const booths = await prisma.booth.findMany({ select: { district: true, block: true, lat: true, lng: true } });
   const centroid = (district: string, areaCode: string) => {
@@ -204,7 +207,7 @@ export async function radarCells(
   const cells = visible
     .map((c) => ({ ...c, ...centroid(c.district, c.areaCode) }))
     .sort((a, b) => b.count - a.count);
-  return { cells, windowDays, kMin };
+  return { cells, windowDays, kMin, suppressed };
 }
 
 const NEXT_STATUS: Record<string, string[]> = {

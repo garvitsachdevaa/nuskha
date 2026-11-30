@@ -1,7 +1,13 @@
 'use client';
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { BadgeCheck, Mic, PenLine, Square } from 'lucide-react';
 import { KeyNotSet } from '@/components/KeyNotSet';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/controls';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { SkeletonRows } from '@/components/shared/states';
+import { Callout, VerifiedPill } from '@/components/shared/status';
 import { fetchJson } from '@/lib/fetchJson';
 import type { DoctorMe } from './types';
 import { getJson, sendJson } from './api';
@@ -107,101 +113,125 @@ export function ProfileView() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="flex items-center justify-between border-b bg-white px-4 py-3">
-        <Link href="/doctor" className="text-sm font-semibold text-blue-700 hover:underline">
-          ← Queue
-        </Link>
-        <h1 className="text-lg font-bold">Profile</h1>
-        <span />
-      </header>
-      <main className="mx-auto max-w-2xl space-y-4 p-4">
-        {me && (
-          <section className="rounded-lg border bg-white p-4">
-            <p className="text-lg font-semibold">{me.name}</p>
-            <p className="text-sm text-gray-600">
-              {me.qualification} · Reg. {me.registrationNumber} · {me.specialties.join(', ')}
-            </p>
-          </section>
-        )}
+    <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
+      <h1 className="text-h2 font-semibold">Profile</h1>
+      {me ? (
+        <Card>
+          <CardContent className="flex flex-wrap items-center gap-4 pt-5">
+            <span className="flex size-14 items-center justify-center rounded-full bg-primary-subtle text-h3 font-semibold text-link">
+              {me.name.replace(/^Dr\.?\s*/i, '').split(/\s+/).slice(0, 2).map((p) => p[0]).join('')}
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <p className="text-title font-semibold">{me.name}</p>
+              <p className="text-small text-secondary-foreground">
+                {me.qualification} · {me.specialties.join(', ')}
+              </p>
+              <p className="text-small text-secondary-foreground">
+                Registration <bdi dir="ltr" className="font-mono">{me.registrationNumber}</bdi>
+              </p>
+            </div>
+            <span className="ms-auto">
+              <VerifiedPill>Registration verified</VerifiedPill>
+            </span>
+          </CardContent>
+        </Card>
+      ) : (
+        <SkeletonRows rows={2} />
+      )}
 
-        <section className="space-y-2 rounded-lg border bg-white p-4">
-          <h2 className="font-semibold">Signature</h2>
-          <p className="text-sm text-gray-600">Printed on prescriptions you sign. Prescriptions already signed keep the signature they were signed with.</p>
+      <Card>
+        <CardHeader>
+          <CardTitle>Signature</CardTitle>
+          <CardDescription>Printed on prescriptions you sign. Prescriptions already signed keep the signature they were signed with.</CardDescription>
+        </CardHeader>
+        <CardContent>
           {me?.signatureUrl && !redraw ? (
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element -- stored signature */}
-              <img src={me.signatureUrl} alt="Your signature" className="h-14 rounded border bg-white p-1" />
-              <button onClick={() => setRedraw(true)} className="rounded border px-3 py-1 text-sm">
-                Draw again
-              </button>
+              <img src={me.signatureUrl} alt="Your signature" className="h-24 w-72 rounded-md border border-border bg-white object-contain p-2" />
+              <Button variant="secondary" onClick={() => setRedraw(true)}>
+                <PenLine aria-hidden /> Draw again
+              </Button>
             </div>
           ) : (
             <SignaturePad onSave={saveSignature} />
           )}
-        </section>
+        </CardContent>
+      </Card>
 
-        <section className="space-y-3 rounded-lg border bg-white p-4">
-          <h2 className="font-semibold">Your voice on explanation calls (optional)</h2>
-          <p className="text-sm text-gray-600">
-            Patients can hear prescription explanations in your voice. Calls always start by saying they are from Nuskha&apos;s automated assistant.
-          </p>
+      <Card>
+        <CardHeader>
+          <CardTitle>Your voice on explanation calls (optional)</CardTitle>
+          <CardDescription>Patients can hear prescription explanations in your voice. Every call still starts by saying it is Nuskha&apos;s automated assistant (R14).</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
           {!voice ? (
-            <p className="text-sm text-gray-500">Loading…</p>
+            <SkeletonRows rows={1} />
           ) : !voice.enabled ? (
-            <p className="rounded bg-gray-100 p-3 text-sm text-gray-700">
-              Voice clone is switched off for this deployment (VOICE_CLONE_ENABLED=false). The standard voice is used.
-            </p>
+            <Callout tone="info">Voice cloning is switched off for this service. Calls use the standard AI voice.</Callout>
           ) : !voice.keySet ? (
-            <KeyNotSet keyName="ELEVENLABS_API_KEY" feature="Doctor voice clone (the standard voice is used)" />
+            <KeyNotSet keyName="ELEVENLABS_API_KEY" feature="Doctor voice (the standard voice is used)" />
           ) : voice.consent && voice.hasVoice ? (
-            <div className="space-y-2">
-              <p className="rounded bg-green-50 p-3 text-sm text-green-900">✓ Your voice is on. Consent recorded ({voice.consentVersion}).</p>
-              <button onClick={() => void withdraw()} disabled={!!busy} className="rounded border border-red-600 px-3 py-1 text-sm text-red-700">
-                Withdraw consent and delete my voice
-              </button>
-            </div>
+            <>
+              <Callout tone="success" icon={BadgeCheck} title="Your voice is on">
+                Consent recorded ({voice.consentVersion}).
+              </Callout>
+              <ConfirmDialog
+                trigger={
+                  <Button variant="danger-outline" className="self-start" disabled={!!busy}>
+                    Withdraw consent and delete my voice
+                  </Button>
+                }
+                title="Withdraw consent?"
+                body="Your voice copy is deleted and calls go back to the standard AI voice."
+                confirmLabel="Withdraw and delete"
+                tone="danger"
+                onConfirm={() => withdraw()}
+              />
+            </>
           ) : (
-            <div className="space-y-3">
-              <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1" />
+            <>
+              <label className="flex items-start gap-3 text-body">
+                <Checkbox checked={agree} onCheckedChange={(v) => setAgree(v === true)} className="mt-1" />
                 <span>{voice.consentText}</span>
               </label>
               {agree && (
-                <div className="space-y-2">
-                  <p className="text-sm text-gray-600">
+                <div className="flex flex-col gap-2">
+                  <p className="text-small text-secondary-foreground">
                     Read any text aloud for {MIN_SECONDS}–{MAX_SECONDS} seconds in a quiet room (for example, explain a common prescription).
                   </p>
                   {rec.recording ? (
-                    <button onClick={() => void stopRecording()} className="animate-pulse rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white">
-                      ■ Stop ({elapsed}s)
-                    </button>
+                    <Button variant="danger" className="self-start" onClick={() => void stopRecording()}>
+                      <Square aria-hidden className="fill-current" /> Stop (<bdi dir="ltr">{elapsed}s</bdi>)
+                    </Button>
                   ) : (
-                    <button onClick={() => void startRecording()} disabled={!rec.supported || !!busy} className="rounded-full bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                      🎤 {recorded ? 'Record again' : 'Start recording'}
-                    </button>
+                    <Button className="self-start" onClick={() => void startRecording()} disabled={!rec.supported || !!busy}>
+                      <Mic aria-hidden /> {recorded ? 'Record again' : 'Start recording'}
+                    </Button>
                   )}
-                  {rec.error && <p className="text-xs text-red-700">{rec.error}</p>}
+                  {rec.error && <p className="text-small text-emergency">{rec.error}</p>}
                   {recorded && (
-                    <div className="space-y-2">
+                    <div className="flex flex-col gap-2">
                       <audio controls src={recorded.url} className="w-full" />
                       {recorded.seconds < MIN_SECONDS ? (
-                        <p className="text-sm text-amber-700">Please record at least {MIN_SECONDS} seconds ({recorded.seconds}s so far).</p>
+                        <p className="text-small text-priority">
+                          Please record at least {MIN_SECONDS} seconds ({recorded.seconds}s so far).
+                        </p>
                       ) : (
-                        <button onClick={() => void submitVoice()} disabled={!!busy} className="rounded bg-green-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                        <Button className="self-start" onClick={() => void submitVoice()} loading={!!busy}>
                           Use this recording and create my voice
-                        </button>
+                        </Button>
                       )}
                     </div>
                   )}
                 </div>
               )}
-            </div>
+            </>
           )}
-          {busy && <p className="text-sm text-gray-600">{busy}</p>}
-          {message && <p className="text-sm text-gray-800">{message}</p>}
-        </section>
-      </main>
-    </div>
+          {busy && <p className="text-small text-secondary-foreground">{busy}</p>}
+          {message && <p className="text-small">{message}</p>}
+        </CardContent>
+      </Card>
+    </main>
   );
 }

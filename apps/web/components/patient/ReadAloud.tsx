@@ -1,53 +1,46 @@
 'use client';
+// The main action for low-literacy patients: a full-width primary "Listen" button on every screen.
+// Uses the server voice; if no speech key is set, falls back to the phone's own voice, and never shows
+// a developer "key not set" message to a patient.
 import { useRef, useState } from 'react';
+import { Square, Volume2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { fetchJson } from '@/lib/fetchJson';
-import { KeyNotSet } from '@/components/KeyNotSet';
 
-/** 🔊 button on every patient screen. Speaks `text` in `lang`; shows <KeyNotSet /> if no speech key. */
 export function ReadAloud({ text, lang, label, busyLabel }: { text: string; lang: string; label: string; busyLabel: string }) {
   const [busy, setBusy] = useState(false);
-  const [missing, setMissing] = useState<{ key: string; feature: string } | null>(null);
-  const [failed, setFailed] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
 
-  async function speak() {
+  function stop() {
     audio.current?.pause();
+    if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
+    setBusy(false);
+  }
+
+  function browserVoice() {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return setBusy(false);
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    u.onend = u.onerror = () => setBusy(false);
+    window.speechSynthesis.speak(u);
+  }
+
+  async function speak() {
+    if (busy) return stop();
     setBusy(true);
-    setFailed(false);
-    const r = await fetchJson<{ audioUrl: string }>(
-      `/api/patient/tts?${new URLSearchParams({ text, lang })}`,
-    );
-    if (!r.ok) {
-      setBusy(false);
-      if ('keyNotSet' in r) setMissing(r.keyNotSet);
-      else setFailed(true);
-      return;
-    }
+    const r = await fetchJson<{ audioUrl: string }>(`/api/patient/tts?${new URLSearchParams({ text, lang })}`);
+    if (!r.ok) return browserVoice();
     const a = new Audio(r.data.audioUrl);
     audio.current = a;
     a.onended = () => setBusy(false);
-    a.onerror = () => {
-      setBusy(false);
-      setFailed(true);
-    };
-    a.play().catch(() => {
-      setBusy(false);
-      setFailed(true);
-    });
+    a.onerror = () => browserVoice();
+    a.play().catch(() => browserVoice());
   }
 
-  if (missing) return <KeyNotSet keyName={missing.key} feature={missing.feature} />;
   return (
-    <button
-      type="button"
-      onClick={speak}
-      disabled={busy}
-      aria-label={label}
-      className={`flex items-center gap-2 self-start rounded-full border-2 border-neutral-900 px-4 py-2 text-lg font-semibold disabled:opacity-60 ${
-        failed ? 'border-red-600 text-red-700' : ''
-      }`}
-    >
-      <span aria-hidden>🔊</span> {busy ? busyLabel : label}
-    </button>
+    <Button size="lg" className="w-full" onClick={() => void speak()} aria-pressed={busy}>
+      {busy ? <Square aria-hidden className="fill-current" /> : <Volume2 aria-hidden />}
+      {busy ? busyLabel : label}
+    </Button>
   );
 }

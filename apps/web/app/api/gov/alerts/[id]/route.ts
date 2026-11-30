@@ -1,16 +1,12 @@
 // OWNER: Garvit. Review an alert: PATCH { status: UNDER_REVIEW | CONFIRMED | DISMISSED, notes? }.
-// Only SURVEILLANCE_OFFICER or GOV_ADMIN. Every change is audited. Nothing is auto-published.
+// CONFIRMED / DISMISSED need a written reason (notes). Only SURVEILLANCE_OFFICER or GOV_ADMIN.
+// Every change is audited. Nothing is auto-published.
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { updateAlertStatus } from '@nuskha/domain';
 import { requireRole } from '@/lib/auth';
+import { AlertPatch as Body } from '@/lib/gov-alert';
 
 export const dynamic = 'force-dynamic';
-
-const Body = z.object({
-  status: z.enum(['UNDER_REVIEW', 'CONFIRMED', 'DISMISSED']),
-  notes: z.string().max(2000).optional(),
-});
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireRole('SURVEILLANCE_OFFICER', 'GOV_ADMIN');

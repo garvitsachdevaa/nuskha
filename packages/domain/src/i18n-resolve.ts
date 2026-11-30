@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { messages, isFullySupported } from '@nuskha/i18n';
+import { messages, hasStaticStrings } from '@nuskha/i18n';
 import { providers, KeyNotSetError } from '@nuskha/providers';
 
 /**
@@ -90,7 +90,7 @@ function mergeByShape<T>(source: T, overlay: unknown): T {
 }
 
 export async function resolveBoothStrings(lang: string): Promise<ResolvedTree> {
-  if (isFullySupported(lang)) {
+  if (hasStaticStrings(lang)) {
     // Languages differ in which sections they carry (only en/hi/te have `patient.*`); the booth reads `booth`/`consent`.
     const tree = (messages as unknown as Record<string, StringTree | undefined>)[lang] ?? EN;
     return { ...tree, _source: 'static' };
@@ -135,8 +135,10 @@ export async function resolveConsentText(
   version = 'v1',
 ): Promise<string | null> {
   const tree = await resolveBoothStrings(lang);
-  const text = pickFromTree(tree, `consent.${type}.${version}`);
+  // "v1-draft" = the v1 wording in an AI-draft language (unreviewed, operator-assisted; R12).
+  const key = version.replace(/-draft$/, '');
+  const text = pickFromTree(tree, `consent.${type}.${key}`);
   // pickFromTree returns the dotted key on miss; guard that.
-  if (text === `consent.${type}.${version}`) return null;
+  if (text === `consent.${type}.${key}`) return null;
   return text;
 }

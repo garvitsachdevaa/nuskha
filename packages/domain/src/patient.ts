@@ -67,6 +67,7 @@ export async function patientHistory(patientId: string) {
             id: true,
             status: true,
             signedAt: true,
+            qrToken: true,
             advicePatient: true,
             adviceEn: true,
             followUpDays: true,
@@ -105,6 +106,8 @@ export async function patientHistory(patientId: string) {
         prescription: rx && {
           id: rx.id,
           signedAt: rx.signedAt,
+          qrToken: rx.qrToken, // patient's own verify code (shown to the pharmacist)
+          qualification: rx.doctor.qualification,
           advice: rx.advicePatient ?? rx.adviceEn,
           followUpDays: rx.followUpDays,
           dangerSigns: strings(rx.dangerSignsPatient).length ? strings(rx.dangerSignsPatient) : strings(rx.dangerSigns),

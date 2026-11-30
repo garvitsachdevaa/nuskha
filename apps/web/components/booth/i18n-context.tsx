@@ -25,15 +25,25 @@ const defaultCtx: Ctx = {
 
 const I18nContext = createContext<Ctx>(defaultCtx);
 
-function pick(tree: StringTree, path: string, vars: Record<string, string | number> = {}): string {
+function dig(tree: unknown, path: string): string | null {
   let cur: unknown = tree;
   for (const part of path.split('.')) {
     if (cur && typeof cur === 'object' && part in (cur as Record<string, unknown>)) {
       cur = (cur as Record<string, unknown>)[part];
-    } else return path;
+    } else return null;
   }
-  if (typeof cur !== 'string') return path;
-  return cur.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
+  return typeof cur === 'string' ? cur : null;
+}
+
+/** Patient-language string; falls back to English per key (draft languages lack newer keys), never the raw key. */
+function pick(tree: StringTree, path: string, vars: Record<string, string | number> = {}): string {
+  const raw = dig(tree, path) ?? dig(en, path) ?? path;
+  return raw.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
+}
+
+/** True when the key exists in the patient's language (not an English fallback). */
+export function hasOwnString(tree: StringTree, path: string): boolean {
+  return dig(tree, path) !== null;
 }
 
 /**
@@ -48,30 +58,31 @@ export function BoothI18nProvider({
   lang: LangCode;
   children: ReactNode;
 }) {
-  const [tree, setTree] = useState<ResolvedTree>(en as ResolvedTree);
-  const [loading, setLoading] = useState(true);
-  const [source, setSource] = useState<Ctx['source']>('loading');
+  // Loading is derived (loaded.for !== lang), not set synchronously inside the effect.
+  const [loaded, setLoaded] = useState<{ for: LangCode | null; tree: ResolvedTree; source: Ctx['source'] }>({
+    for: null,
+    tree: en as ResolvedTree,
+    source: 'loading',
+  });
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setSource('loading');
     void fetchJson<ResolvedTree>(`/api/booth/i18n/${lang}`).then((r) => {
       if (cancelled) return;
-      setLoading(false);
-      if (r.ok) {
-        setTree(r.data);
-        setSource(r.data._source ?? 'static');
-      } else {
-        // Zero-key or network trouble: stick with the English tree.
-        setTree(en as ResolvedTree);
-        setSource('fallback-en');
-      }
+      setLoaded(
+        r.ok
+          ? { for: lang, tree: r.data, source: r.data._source ?? 'static' }
+          : { for: lang, tree: en as ResolvedTree, source: 'fallback-en' }, // zero-key or network trouble: English
+      );
     });
     return () => {
       cancelled = true;
     };
   }, [lang]);
+
+  const loading = loaded.for !== lang;
+  const tree = loaded.tree;
+  const source: Ctx['source'] = loading ? 'loading' : loaded.source;
 
   const value = useMemo<Ctx>(
     () => ({

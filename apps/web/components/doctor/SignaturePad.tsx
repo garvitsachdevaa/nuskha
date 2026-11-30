@@ -1,5 +1,7 @@
 'use client';
 import { useRef, useState, type PointerEvent } from 'react';
+import { Eraser, PenLine } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 /** Draw-once signature (canvas → PNG data URL). Saved to the doctor profile; needed to sign (R9). */
 export function SignaturePad({ onSave }: { onSave: (dataUrl: string) => Promise<boolean> }) {
@@ -20,7 +22,7 @@ export function SignaturePad({ onSave }: { onSave: (dataUrl: string) => Promise<
     const p = pos(e);
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#1e3a8a';
+    ctx.strokeStyle = '#0f1720'; // black ink: prints on any printer
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
   };
@@ -49,26 +51,28 @@ export function SignaturePad({ onSave }: { onSave: (dataUrl: string) => Promise<
   };
 
   return (
-    <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
-      <p className="text-sm font-semibold text-amber-900">Add your signature (once). It is printed on every prescription you sign.</p>
+    <div className="flex flex-col gap-2 rounded-lg border border-priority-border bg-priority-bg p-3">
+      <p className="flex items-center gap-2 text-small font-semibold text-priority">
+        <PenLine aria-hidden className="size-4" /> Add your signature once. It is printed on every prescription you sign.
+      </p>
       <canvas
         ref={canvas}
-        width={500}
-        height={150}
+        width={600}
+        height={180}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerLeave={up}
-        className="h-32 w-full max-w-md touch-none rounded border bg-white"
-        aria-label="Signature pad"
+        className="h-36 w-full max-w-lg touch-none rounded-md border border-input bg-white"
+        aria-label="Signature pad: draw with the mouse or a finger"
       />
       <div className="flex gap-2">
-        <button type="button" onClick={clear} className="rounded border bg-white px-3 py-1 text-sm">
-          Clear
-        </button>
-        <button type="button" onClick={() => void save()} disabled={!hasInk || saving} className="rounded bg-blue-700 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50">
-          {saving ? 'Saving…' : 'Save signature'}
-        </button>
+        <Button variant="secondary" size="sm" onClick={clear}>
+          <Eraser aria-hidden /> Clear
+        </Button>
+        <Button size="sm" onClick={() => void save()} disabled={!hasInk} loading={saving}>
+          Save signature
+        </Button>
       </div>
     </div>
   );

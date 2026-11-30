@@ -1,20 +1,25 @@
 'use client';
 // Leaflet touches `window`: load only through next/dynamic with ssr: false (see RadarView).
+// Encoding (dataviz rules): ONE slate sequential scale for case counts (never a rainbow), every circle
+// stroked, permanent labels (readable on a projector), and a red ring only where a signal is open.
 import 'leaflet/dist/leaflet.css';
-import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip } from 'react-leaflet';
+import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip, useMap } from 'react-leaflet';
+import { useEffect } from 'react';
 import { RADAR_CLUSTER_LABELS, type RadarCluster } from '@nuskha/contracts';
 
-export type MapCell = { areaCode: string; district: string; lat: number | null; lng: number | null; cluster: string; count: number };
-
-const COLORS: Record<string, string> = {
-  FEVER: '#ea580c', FEVER_RASH: '#dc2626', FEVER_BLEEDING: '#7f1d1d', DIARRHOEA: '#2563eb', VOMITING: '#0891b2',
-  COUGH: '#7c3aed', BREATHLESSNESS: '#c026d3', JAUNDICE: '#ca8a04', RASH: '#db2777', OTHER: '#525252',
-};
-export const clusterColor = (c: string) => COLORS[c] ?? '#525252';
+import { countColor, type MapCell } from './radar-scale';
 const label = (c: string) => RADAR_CLUSTER_LABELS[c as RadarCluster] ?? c;
 
-export default function RadarMap({ cells }: { cells: MapCell[] }) {
-  // One circle per area; its size shows the total, its colour the largest cluster.
+function FitBounds({ points }: { points: [number, number][] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (points.length === 1) map.setView(points[0]!, 11);
+    else if (points.length > 1) map.fitBounds(points, { padding: [48, 48], maxZoom: 12 });
+  }, [map, points]);
+  return null;
+}
+
+export default function RadarMap({ cells, alerted }: { cells: MapCell[]; alerted: Set<string> }) {
   const areas = new Map<string, { areaCode: string; district: string; lat: number; lng: number; cells: MapCell[] }>();
   for (const c of cells) {
     if (c.lat === null || c.lng === null) continue;
@@ -23,34 +28,37 @@ export default function RadarMap({ cells }: { cells: MapCell[] }) {
     a.cells.push(c);
     areas.set(key, a);
   }
-  const list = [...areas.values()];
-  const center: [number, number] = list.length
-    ? [list.reduce((s, a) => s + a.lat, 0) / list.length, list.reduce((s, a) => s + a.lng, 0) / list.length]
-    : [17.05, 79.27]; // Nalgonda
+  const list = [...areas.values()].map((a) => ({ ...a, total: a.cells.reduce((s, c) => s + c.count, 0) }));
+  const max = Math.max(1, ...list.map((a) => a.total));
+  const points = list.map((a) => [a.lat, a.lng] as [number, number]);
 
   return (
-    <MapContainer center={center} zoom={10} scrollWheelZoom={false} className="h-96 w-full rounded-xl">
+    <MapContainer center={[17.05, 79.27]} zoom={10} scrollWheelZoom={false} className="h-[560px] w-full rounded-lg">
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <FitBounds points={points} />
       {list.map((a) => {
         const sorted = [...a.cells].sort((x, y) => y.count - x.count);
-        const total = sorted.reduce((s, c) => s + c.count, 0);
-        const top = sorted[0]!;
+        const isAlert = alerted.has(`${a.district}|${a.areaCode}`);
+        const fill = countColor(a.total, max);
         return (
           <CircleMarker
             key={`${a.district}|${a.areaCode}`}
             center={[a.lat, a.lng]}
-            radius={10 + 5 * Math.sqrt(total)}
-            pathOptions={{ color: clusterColor(top.cluster), fillColor: clusterColor(top.cluster), fillOpacity: 0.35 }}
+            radius={12 + 5 * Math.sqrt(a.total)}
+            pathOptions={{ color: isAlert ? '#b42318' : '#334155', weight: isAlert ? 4 : 1.5, fillColor: fill, fillOpacity: 0.75 }}
           >
-            <Tooltip direction="top">{`${a.areaCode}: ${total}`}</Tooltip>
+            <Tooltip permanent direction="top" offset={[0, -8]} className="!rounded-md !border-ink-300 !text-[13px] !font-semibold">
+              {`${a.areaCode} · ${a.total}`}
+            </Tooltip>
             <Popup>
               <strong>
                 {a.areaCode}, {a.district}
               </strong>
-              <ul style={{ margin: '4px 0 0', paddingLeft: 16 }}>
+              {isAlert && <div style={{ color: '#b42318', fontWeight: 600 }}>Open signal</div>}
+              <ul style={{ margin: '4px 0 0', paddingInlineStart: 16 }}>
                 {sorted.map((c) => (
                   <li key={c.cluster}>
                     {label(c.cluster)}: {c.count}

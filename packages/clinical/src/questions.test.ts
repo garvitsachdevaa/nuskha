@@ -1,5 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { nextQuestion, type HistoryLite } from './questions';
+import { isApplicable, nextQuestion, type HistoryLite } from './questions';
+
+describe('audience filter', () => {
+  const base = { categories: ['GENERAL'], history: [], maxQuestions: 50, historySkipMonths: 12 };
+  const askAll = (patient?: { sex?: 'MALE' | 'FEMALE' | 'OTHER'; age?: number }) => {
+    const asked: string[] = [];
+    for (let i = 0; i < 50; i++) {
+      const q = nextQuestion({ ...base, asked, ...(patient ? { patient } : {}) });
+      if (!q) break;
+      asked.push(q.id);
+    }
+    return asked;
+  };
+  it('never asks a man about pregnancy', () => {
+    expect(askAll({ sex: 'MALE', age: 45 })).not.toContain('pregnant_check');
+  });
+  it('never asks a 70-year-old woman about pregnancy', () => {
+    expect(askAll({ sex: 'FEMALE', age: 70 })).not.toContain('pregnant_check');
+  });
+  it('asks a 28-year-old woman', () => {
+    expect(askAll({ sex: 'FEMALE', age: 28 })).toContain('pregnant_check');
+  });
+  it('allows unknown age and sex, and does not exclude OTHER from female-only questions', () => {
+    const q = { id: 'x', textEn: 'x', answerType: 'YES_NO' as const, priority: 1, requiresSex: 'FEMALE' as const, ageMin: 12, ageMax: 55 };
+    expect(isApplicable(q, {})).toBe(true);
+    expect(isApplicable(q, { sex: 'OTHER', age: 30 })).toBe(true);
+    expect(isApplicable(q, { sex: 'MALE', age: 30 })).toBe(false);
+  });
+});
 
 const NOW = new Date('2026-11-29T00:00:00Z');
 const monthsAgo = (m: number): Date => new Date(NOW.getTime() - m * 30.5 * 24 * 60 * 60 * 1000);

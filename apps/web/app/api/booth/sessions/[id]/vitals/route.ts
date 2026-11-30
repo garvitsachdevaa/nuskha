@@ -5,6 +5,8 @@ import { providers } from '@nuskha/providers';
 import { evaluateRedFlags, type VitalsInput } from '@nuskha/clinical';
 import { enterEmergency } from '@nuskha/domain';
 import { withKeyHandling } from '@/lib/api';
+import { audit } from '@/lib/audit';
+import { requireRole } from '@/lib/auth';
 import { saveFile } from '@/lib/storage';
 import { guard, transition } from '../_shared';
 
@@ -28,6 +30,8 @@ const Body = z.object({
   tempC: z.number().optional(),
   weightKg: z.number().optional(),
   source: z.enum(['MANUAL', 'DEVICE']).default('MANUAL'),
+  /** No device / patient declined: continue without a vitals row (operator gives the reason). */
+  skipReason: z.string().trim().min(1).max(300).optional(),
 });
 
 function validateRanges(v: VitalsInput): string[] {
@@ -65,15 +69,27 @@ export const POST = withKeyHandling(
       return NextResponse.json({ error: 'OUT_OF_RANGE', reasons: rangeIssues }, { status: 400 });
     }
 
-    // Save the vitals row so the Case can cite it later.
-    const vitals = await prisma.vitals.create({
-      data: {
-        sessionId: id,
-        ...input,
-        source: parsed.data.source,
-      },
-      select: { id: true, capturedAt: true },
-    });
+    const empty = Object.keys(input).length === 0;
+    if (empty && !parsed.data.skipReason) {
+      return NextResponse.json({ error: 'NO_VALUES' }, { status: 400 });
+    }
+    // Save the vitals row so the Case can cite it later (none when skipped: no empty rows).
+    const vitals = empty
+      ? null
+      : await prisma.vitals.create({
+          data: {
+            sessionId: id,
+            ...input,
+            source: parsed.data.source,
+          },
+          select: { id: true, capturedAt: true },
+        });
+    if (empty) {
+      const auth = await requireRole('OPERATOR');
+      if (!(auth instanceof Response)) {
+        await audit(auth.session, 'VITALS_SKIPPED', 'BoothSession', id, { reason: parsed.data.skipReason ?? '' });
+      }
+    }
 
     // Red-flag sweep on accumulated patient text + the vitals we just captured (R2).
     const patientTurns = await prisma.utterance.findMany({
@@ -89,13 +105,13 @@ export const POST = withKeyHandling(
         sessionId: id,
         ctx: g.ctx,
         flags,
-        cite: {
+        cite: vitals ? {
           kind: 'vitals',
           ref: vitals.id,
           label: `Vitals: ${Object.entries(input)
             .map(([k, v]) => `${k}=${v}`)
             .join(', ')}`,
-        },
+        } : { kind: 'patient_statement', ref: id, label: 'Patient statements' },
         chiefComplaintEn: allText || 'Vitals-triggered emergency',
         reply: {
           textEn: 'Please stay seated. Help is being called now. The helper will call 108.',
@@ -118,9 +134,11 @@ export const POST = withKeyHandling(
     // Play "Your readings are saved." via TTS so the patient hears acknowledgment.
     let audioUrl: string | null = null;
     try {
-      const tts = await providers.tts().tts('Your readings are saved.', {
-        language: (g.session.language ?? 'en-IN') as 'en-IN',
-      });
+      const lang = (g.session.language ?? 'en-IN') as 'en-IN';
+      const ackEn = empty ? 'Thank you.' : 'Your readings are saved.';
+      // Speak it in the patient's language (it used to be English text in the patient's voice).
+      const ack = lang === 'en-IN' ? ackEn : await providers.translate().translate(ackEn, { from: 'en-IN', to: lang }).catch(() => ackEn);
+      const tts = await providers.tts().tts(ack, { language: lang });
       const ext = tts.mimeType.includes('mpeg') ? 'mp3' : tts.mimeType.includes('ogg') ? 'ogg' : 'wav';
       audioUrl = await saveFile(tts.audio, ext, 'audio');
     } catch {
@@ -130,7 +148,7 @@ export const POST = withKeyHandling(
     return NextResponse.json({
       ok: true,
       state: updated.state,
-      vitalsId: vitals.id,
+      ...(vitals ? { vitalsId: vitals.id } : { skipped: true }),
       ...(audioUrl ? { replyAudioUrl: audioUrl } : {}),
     });
   },

@@ -1,40 +1,42 @@
 'use client';
+// Verify against the state council registry, after an explicit confirmation; the registry result stays visible.
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { BadgeCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toaster';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { fetchJson } from '@/lib/fetchJson';
 
-export function VerifyDoctorButton({ doctorId, name }: { doctorId: string; name: string }) {
+export function VerifyDoctorButton({ doctorId, name, registration }: { doctorId: string; name: string; registration: string }) {
   const router = useRouter();
-  const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
-  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   async function verify() {
-    setState('busy');
-    const r = await fetchJson<{ registryCheck: { message: string } }>(`/api/gov/doctors/${doctorId}/verify`, {
-      method: 'PATCH',
-    });
+    setBusy(true);
+    const r = await fetchJson<{ registryCheck: { message: string } }>(`/api/gov/doctors/${doctorId}/verify`, { method: 'PATCH' });
+    setBusy(false);
     if (r.ok) {
-      setNote(r.data.registryCheck.message);
-      setState('idle');
+      toast.success(`${name} verified`, { description: r.data.registryCheck.message, duration: 8000 });
       router.refresh();
-    } else {
-      setState('error');
-    }
+    } else toast.error(`Could not verify ${name}.`);
   }
 
   return (
-    <div className="flex flex-col items-start gap-1">
-      <button
-        type="button"
-        onClick={verify}
-        disabled={state === 'busy'}
-        aria-label={`Verify ${name}`}
-        className="rounded-md bg-neutral-900 px-3 py-1 text-sm text-white disabled:opacity-50"
-      >
-        {state === 'busy' ? 'Checking…' : 'Verify'}
-      </button>
-      {note && <span className="text-xs text-green-700">{note}</span>}
-      {state === 'error' && <span className="text-xs text-red-700">Could not verify</span>}
-    </div>
+    <ConfirmDialog
+      trigger={
+        <Button className="self-start" loading={busy}>
+          <BadgeCheck aria-hidden /> Check registry and verify
+        </Button>
+      }
+      title={`Verify ${name}?`}
+      body={
+        <>
+          The registration <bdi dir="ltr">{registration}</bdi> is checked against the medical council registry. Once verified, the doctor can receive cases.
+        </>
+      }
+      confirmLabel="Verify doctor"
+      onConfirm={verify}
+    />
   );
 }
