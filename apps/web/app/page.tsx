@@ -22,7 +22,9 @@ export default function Home() {
     <div className="flex min-h-dvh flex-col bg-background">
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-8 px-4 py-12 sm:px-6">
         <header className="flex flex-col items-center gap-3 text-center">
-          <Wordmark subline="department" />
+          <Link href="/" aria-label="Nuskha home" className="w-fit">
+            <Wordmark subline="department" />
+          </Link>
           <p className="text-title text-secondary-foreground">Choose where to go.</p>
         </header>
 

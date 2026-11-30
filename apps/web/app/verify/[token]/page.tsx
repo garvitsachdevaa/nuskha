@@ -1,5 +1,6 @@
 // apps/web/app/verify/[token]/page.tsx: OWNER Garvit. Public: the QR on the printed prescription (spec §6.8).
 // For pharmacists: is it real and signed, does it match the person in front of me, what may I dispense.
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { BadgeCheck, CircleX, Phone } from 'lucide-react';
 import { verifyPrescription } from '@nuskha/domain';
@@ -25,7 +26,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ token: 
     <div className="min-h-dvh bg-background">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex h-14 max-w-xl items-center justify-between px-4">
-          <Wordmark size="sm" subline="Prescription check" />
+          <Link href="/" aria-label="Nuskha home" className="w-fit">
+            <Wordmark size="sm" subline="Prescription check" />
+          </Link>
           <span className="text-small text-muted-foreground">Teleconsultation</span>
         </div>
       </header>

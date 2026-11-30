@@ -1,5 +1,6 @@
 // OWNER: Garvit. Patient app shell (spec §6.7): calm app bar with identity + language chip, 4 tabs,
 // everything in the patient's language. Mobile-first; a centred column on desktop.
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Metadata, Viewport } from 'next';
 import { langMeta } from '@nuskha/i18n/lang-meta';
@@ -33,13 +34,15 @@ export default async function PatientLayout({ children }: { children: ReactNode 
     <div {...langAttrs(meta.patientUi ? lang : 'en-IN')} data-density="comfortable" className="flex min-h-dvh flex-1 flex-col bg-background text-[1.125rem]">
       <header className="sticky top-0 z-nav border-b border-border bg-card">
         <div className="mx-auto flex h-14 max-w-xl items-center gap-3 px-4">
-          <Monogram size={30} />
-          <div className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span lang="en" className="text-title font-semibold">
-              Nuskha
-            </span>
-            <span className="truncate text-caption text-muted-foreground">{t('patient.govLine')}</span>
-          </div>
+          <Link href="/" aria-label="Nuskha home" className="flex min-w-0 flex-1 items-center gap-3">
+            <Monogram size={30} />
+            <div className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span lang="en" className="text-title font-semibold">
+                Nuskha
+              </span>
+              <span className="truncate text-caption text-muted-foreground">{t('patient.govLine')}</span>
+            </div>
+          </Link>
           <PatientLanguage current={lang} title={t('patient.profile.language')} englishOnly={t('patient.shownInEnglish')} />
         </div>
         {!meta.patientUi && (

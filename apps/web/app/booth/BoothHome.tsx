@@ -1,5 +1,6 @@
 'use client';
 // Booth start screen (operator-facing, English): booth identity, one big Start, and readiness checks.
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, Database, Mic, Play, TriangleAlert } from 'lucide-react';
@@ -37,7 +38,9 @@ export function BoothHome({ boothName }: { boothName: string }) {
   return (
     <div data-density="kiosk" className="flex min-h-dvh flex-col bg-background">
       <header className="flex h-[72px] items-center border-b border-border bg-card px-6">
-        <Wordmark subline="department" />
+        <Link href="/" aria-label="Nuskha home" className="w-fit">
+          <Wordmark subline="department" />
+        </Link>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
         <div className="flex flex-col gap-2">

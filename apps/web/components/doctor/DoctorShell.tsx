@@ -52,7 +52,7 @@ export function DoctorShell({ children, wide = true }: { children: ReactNode; wi
         <div data-density="compact" className="min-h-dvh bg-background text-body">
           <header className="sticky top-0 z-nav border-b border-border bg-card">
             <div className={cn('mx-auto flex h-14 items-center gap-6 px-4 sm:px-6', wide ? 'max-w-[1600px]' : 'max-w-5xl')}>
-              <Link href="/doctor" aria-label="Doctor queue">
+              <Link href="/" aria-label="Nuskha home">
                 <Wordmark size="sm" />
               </Link>
               <nav className="flex items-center gap-1">

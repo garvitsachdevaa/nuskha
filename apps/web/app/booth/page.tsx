@@ -1,4 +1,5 @@
 // apps/web/app/booth/page.tsx: booth start screen (operator).
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { prisma } from '@nuskha/db';
 import { Callout } from '@/components/shared/status';
@@ -16,7 +17,9 @@ export default async function BoothPage() {
   if (!session.boothId) {
     return (
       <main className="mx-auto flex max-w-xl flex-col gap-6 p-10">
-        <Wordmark />
+        <Link href="/" aria-label="Nuskha home" className="w-fit">
+          <Wordmark />
+        </Link>
         <Callout tone="warning" title="No booth linked to this account">
           Ask the administrator to link your operator account to a booth (User.boothId).
         </Callout>
