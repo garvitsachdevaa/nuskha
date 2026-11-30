@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { LangCode } from '@nuskha/contracts';
-import { providers } from '@nuskha/providers';
+import { providers, translateForPatient } from '@nuskha/providers';
 import { applyCorrection, type CorrectionField } from '@nuskha/agents';
 import { withKeyHandling } from '@/lib/api';
 import { saveFile } from '@/lib/storage';
-import { guard } from '../../_shared';
+import { addresseeOf, guard } from '../../_shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +32,7 @@ export const POST = withKeyHandling(
     }
 
     const lang = (g.session.language ?? 'en-IN') as LangCode;
+    const who = await addresseeOf(g.session);
     const buf = Buffer.from(await audio.arrayBuffer());
     const stt = await providers.stt().stt(buf, {
       mimeType: audio.type || 'audio/webm',
@@ -63,7 +64,7 @@ export const POST = withKeyHandling(
     const newLinePatient =
       lang === 'en-IN'
         ? newLineEn
-        : await providers.translate().translate(newLineEn, { from: 'en-IN', to: lang });
+        : await translateForPatient(newLineEn, { to: lang, context: { kind: 'points', ...(who ? { addressee: who } : {}) } });
     let audioUrl: string | null = null;
     try {
       const out = await providers.tts().tts(newLinePatient, { language: lang });

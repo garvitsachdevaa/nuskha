@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { prisma, type CallLog, type Prisma } from '@nuskha/db';
-import { emitRealtime, providers, KeyNotSetError } from '@nuskha/providers';
+import { emitRealtime, providers, KeyNotSetError, translateForPatient } from '@nuskha/providers';
 import { ROOMS } from '@nuskha/contracts';
 import { auditLog, SYSTEM } from './audit';
 import { answerAccessRequest, type AccessRequestScript } from './access';
@@ -202,7 +202,8 @@ export async function translateTemplates<T extends Record<string, string>>(
             return PLACEHOLDER(vars.length);
           });
           try {
-            const t = await providers.translate().translate(masked, { from: 'en-IN', to: lang as 'hi-IN' });
+            // Phone phrases for every patient in this language: meaning kept, respectful, gender-neutral.
+            const t = await translateForPatient(masked, { to: lang as 'hi-IN', context: { kind: 'call' } });
             const intact = vars.every((_v, i) => t.split(PLACEHOLDER(i + 1)).length === 2);
             if (intact && t.trim()) {
               out[k] = vars.reduce((acc, v, i) => acc.replace(PLACEHOLDER(i + 1), `{${v}}`), t);

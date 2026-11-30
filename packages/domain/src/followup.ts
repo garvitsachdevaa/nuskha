@@ -2,7 +2,7 @@
 // R7: no improvement / worse / danger sign → recommend a revisit or emergency care; never "no need to visit".
 // Times are India Standard Time (UTC+05:30) regardless of the server's timezone.
 import { prisma, type Prisma } from '@nuskha/db';
-import { providers, KeyNotSetError } from '@nuskha/providers';
+import { providers, KeyNotSetError, translateForPatient } from '@nuskha/providers';
 import { evaluateRedFlags } from '@nuskha/clinical';
 import { auditLog, SYSTEM } from './audit';
 import { matchMedicine } from './prescribing';
@@ -360,7 +360,7 @@ async function scriptLanguage(prescriptionId: string, fallback: string): Promise
 async function translatePurpose(text: string, to: string): Promise<string> {
   if (to === 'en-IN' || !text) return text;
   try {
-    return await providers.translate().translate(text, { from: 'en-IN', to: to as 'hi-IN' });
+    return await translateForPatient(text, { to: to as 'hi-IN', context: { kind: 'call' } });
   } catch (e) {
     if (e instanceof KeyNotSetError) return text;
     throw e;

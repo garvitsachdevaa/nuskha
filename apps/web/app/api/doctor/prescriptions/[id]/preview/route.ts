@@ -7,7 +7,8 @@ import type { KeyNotice, RxPreview } from '@/components/doctor/types';
 import { withKeyHandling } from '@/lib/api';
 import { audit } from '@/lib/audit';
 import { requireDoctor } from '../../../_lib/doctor-auth';
-import { cachedTts, noticeOf, orNotice, translateText } from '../../../_lib/speech';
+import { cachedTts, noticeOf, orNotice, translateText, translateToPatient } from '../../../_lib/speech';
+import type { TranslateContext } from '@nuskha/providers';
 import {
   authorizeRx,
   currentHash,
@@ -23,9 +24,10 @@ import {
 export const dynamic = 'force-dynamic';
 
 /** Translate every patient-facing string; null if translation is unavailable. */
-async function translateAll(out: ExplainerOutput, to: LangCode): Promise<ExplainerOutput | KeyNotice> {
+async function translateAll(out: ExplainerOutput, to: LangCode, who?: TranslateContext['addressee']): Promise<ExplainerOutput | KeyNotice> {
   try {
-    const t = (s: string) => (s ? translateText(s, 'en-IN', to) : Promise.resolve(s));
+    // The doctor's advice and how to take each medicine, said to this patient (gender, respect, meaning).
+    const t = (s: string) => (s ? translateToPatient(s, 'en-IN', to, { kind: 'instructions', ...(who ? { addressee: who } : {}) }) : Promise.resolve(s));
     const [advicePatient, items, dangerSignsPatient, callSegments] = await Promise.all([
       t(out.advicePatient),
       Promise.all(out.items.map(async (i) => ({ id: i.id, instructionsPatient: await t(i.instructionsPatient) }))),
@@ -75,7 +77,8 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
     source = 'template';
     out = template;
     if (lang !== 'en-IN') {
-      const translated = await translateAll(template, lang);
+      const p = rx.case.patient;
+      const translated = await translateAll(template, lang, { sex: p.sex as 'MALE' | 'FEMALE' | 'OTHER', age: p.age });
       if ('key' in translated) {
         translationAvailable = false;
         // One notice per feature: the translator's key is the one that would restore patient-language text here.

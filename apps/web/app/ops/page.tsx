@@ -26,7 +26,9 @@ export default async function OpsPage() {
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-10 sm:px-6">
       <header className="flex flex-col gap-2">
-        <Wordmark subline="Operations and demo launcher" />
+        <Link href="/" aria-label="Nuskha home" className="w-fit">
+          <Wordmark subline="Operations and demo launcher" />
+        </Link>
         <p className="text-body text-secondary-foreground">Open any part of the service. Each one asks for the right login.</p>
       </header>
       <nav className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

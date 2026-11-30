@@ -36,7 +36,6 @@ export async function proxy(req: NextRequest) {
 
   const login = new URL('/login', req.url);
   login.searchParams.set('next', path + req.nextUrl.search);
-  if (session) login.searchParams.set('denied', '1'); // logged in, but wrong role
   return NextResponse.redirect(login);
 }
 

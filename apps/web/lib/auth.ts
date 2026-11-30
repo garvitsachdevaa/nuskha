@@ -1,6 +1,7 @@
 // Server-side session (HTTP-only JWT cookie) + role checks for API routes.
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { prisma } from '@nuskha/db';
 import { SESSION_COOKIE, signSession, verifySession, type Session, type StaffRole } from './session';
 
 export type { Session, StaffRole } from './session';
@@ -15,8 +16,24 @@ export async function createSession(s: Session) {
   });
 }
 
+/**
+ * The logged-in user, or null. A login whose account no longer exists (e.g. the demo database was
+ * reseeded, which gives every account and booth a new id) counts as logged out, so the user is sent
+ * to log in again instead of hitting errors with stale ids. If the database can't be reached, the
+ * token alone is trusted, as before.
+ */
 export async function getSession(): Promise<Session | null> {
-  return verifySession((await cookies()).get(SESSION_COOKIE)?.value);
+  const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!session) return null;
+  try {
+    const exists =
+      session.kind === 'staff'
+        ? await prisma.user.findUnique({ where: { id: session.userId }, select: { id: true } })
+        : await prisma.patient.findUnique({ where: { id: session.patientId }, select: { id: true } });
+    return exists ? session : null;
+  } catch {
+    return session;
+  }
 }
 
 export async function clearSession() {

@@ -8,8 +8,18 @@ import {
   KeyNotSetError,
   MOCK_FIXTURES,
   KEY_FEATURES,
+  registerStt,
+  registerTranslate,
+  patientRules,
+  translateForPatient,
+  translateLinesForPatient,
+  isProviderUnavailable,
+  ProviderUnavailableError,
+  resetProviderBench,
 } from './index';
 import { mockTelephony } from './telephony/mock';
+import { sarvamStt } from './speech/sarvam';
+import { openaiStt } from './speech/openai-speech';
 
 const ENV_VARS = [
   ...Object.keys(KEY_FEATURES),
@@ -148,5 +158,72 @@ describe('mock speech and telephony', () => {
     ).resolves.toBeUndefined();
     delete process.env.REALTIME_INTERNAL_URL;
     warn.mockRestore();
+  });
+});
+
+describe('auto failover between speech vendors', () => {
+  const restore: (() => void)[] = [];
+  beforeEach(() => {
+    resetProviderBench();
+    process.env.SARVAM_API_KEY = 'test-sarvam-key';
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+  });
+  afterEach(() => {
+    while (restore.length) restore.pop()!();
+  });
+  /** Replace a registered STT vendor for one test. */
+  function fakeStt(name: 'sarvam' | 'openai', impl: () => Promise<{ text: string; language: 'te-IN'; confidence: number }>) {
+    const calls = { n: 0 };
+    registerStt(name, () => ({ stt: async () => { calls.n++; return impl(); } }));
+    restore.push(() => registerStt(name, () => (name === 'sarvam' ? sarvamStt : openaiStt))); // the real vendor again
+    return calls;
+  }
+  const audio = Buffer.from('x');
+
+  it('moves to the next vendor when one has no credits, and skips it afterwards', async () => {
+    const sarvam = fakeStt('sarvam', async () => { throw new Error('Sarvam STT 402: {"error":{"message":"No credits available."}}'); });
+    const openai = fakeStt('openai', async () => ({ text: 'fever for two days', language: 'te-IN', confidence: 0.9 }));
+    const first = await providers.stt().stt(audio, { mimeType: 'audio/webm' });
+    expect(first.text).toBe('fever for two days');
+    await providers.stt().stt(audio, { mimeType: 'audio/webm' });
+    expect(sarvam.n).toBe(1); // benched after the 402: not called again
+    expect(openai.n).toBe(2);
+    expect(isProviderUnavailable(new Error('Sarvam TTS 402: no credits'))).toBe(true);
+  });
+
+  it('does not hide errors from our own code', async () => {
+    fakeStt('sarvam', async () => { throw new TypeError('cannot read properties of undefined'); });
+    const openai = fakeStt('openai', async () => ({ text: 'x', language: 'te-IN', confidence: 1 }));
+    await expect(providers.stt().stt(audio, { mimeType: 'audio/webm' })).rejects.toThrow(TypeError);
+    expect(openai.n).toBe(0);
+  });
+
+  it('says the service is unavailable when every vendor fails', async () => {
+    fakeStt('sarvam', async () => { throw new Error('Sarvam STT 402: no credits'); });
+    fakeStt('openai', async () => { throw new Error('OpenAI STT 429: rate limited'); });
+    await expect(providers.stt().stt(audio, { mimeType: 'audio/webm' })).rejects.toBeInstanceOf(ProviderUnavailableError);
+  });
+});
+
+describe('patient-aware translation', () => {
+  it('tells the translator the patient gender, respect, and that points are facts not orders', () => {
+    const man = patientRules({ kind: 'points', addressee: { sex: 'MALE', age: 45 } }).join('\n');
+    expect(man).toContain('the patient is a man');
+    expect(man).toContain('उल्टी नहीं हो रही है');
+    expect(man).toContain('never "उल्टी मत करो"');
+    expect(patientRules({ kind: 'reply', addressee: { sex: 'FEMALE', age: 8 } }).join('\n')).toContain('the patient is a girl');
+    expect(patientRules({ kind: 'call' }).join('\n')).toContain('gender is not known');
+    expect(patientRules({ kind: 'instructions' }).join('\n')).toContain('polite instructions');
+  });
+
+  it('respects a translator chosen in TRANSLATE_PROVIDER and passes it the context', async () => {
+    const seen: unknown[] = [];
+    registerTranslate('test-ctx', () => ({ translate: async (t, o) => { seen.push(o.context); return `«${o.to}» ${t}`; } }));
+    process.env.TRANSLATE_PROVIDER = 'test-ctx';
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    const out = await translateLinesForPatient(['No vomiting', 'Fever for 3 days'], { to: 'hi-IN', context: { kind: 'points', addressee: { sex: 'MALE' } } });
+    expect(out).toEqual(['«hi-IN» No vomiting', '«hi-IN» Fever for 3 days']);
+    expect(seen[0]).toEqual({ kind: 'points', addressee: { sex: 'MALE' } });
+    expect(await translateForPatient('Hello', { to: 'en-IN', context: { kind: 'reply' } })).toBe('Hello');
   });
 });

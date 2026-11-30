@@ -15,3 +15,4 @@ export type {
   QuestionItem,
 } from './questions';
 export { specialtyFor, categoriesFor, categoriesMentionedIn } from './specialty';
+export { cToF, fToC, formatTempF, FEVER_F } from './temperature';

@@ -46,3 +46,10 @@ export async function transition(id: string, from: State, to: State, patch?: {
   if (patch?.context !== undefined) data['context'] = patch.context as unknown as object;
   return prisma.boothSession.update({ where: { id }, data });
 }
+
+/** The patient's sex and age, for translations that address them (gendered verbs, child vs adult). */
+export async function addresseeOf(session: { patientId: string | null }) {
+  if (!session.patientId) return undefined;
+  const p = await prisma.patient.findUnique({ where: { id: session.patientId }, select: { sex: true, age: true } });
+  return p ? { sex: p.sex as 'MALE' | 'FEMALE' | 'OTHER', age: p.age } : undefined;
+}

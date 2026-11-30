@@ -1,6 +1,8 @@
 'use client';
 // Booth start screen (operator-facing, English): booth identity, one big Start, and readiness checks.
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { CircleCheck, Database, Mic, Play, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/shared/status';
@@ -8,6 +10,7 @@ import { Wordmark } from '@/components/shared/Wordmark';
 import { createSession, fetchStatus, hasSpeechKey, type BoothStatus } from '@/components/booth/api';
 
 export function BoothHome({ boothName }: { boothName: string }) {
+  const router = useRouter();
   const [status, setStatus] = useState<BoothStatus | null | 'error'>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +24,8 @@ export function BoothHome({ boothName }: { boothName: string }) {
     setError(null);
     const r = await createSession();
     if (!r.ok) {
+      // Logged out meanwhile (e.g. the demo database was reseeded): log in again.
+      if ('status' in r && r.status === 401) return router.push('/login?next=/booth');
       setBusy(false);
       return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
     }
@@ -33,7 +38,9 @@ export function BoothHome({ boothName }: { boothName: string }) {
   return (
     <div data-density="kiosk" className="flex min-h-dvh flex-col bg-background">
       <header className="flex h-[72px] items-center border-b border-border bg-card px-6">
-        <Wordmark subline="department" />
+        <Link href="/" aria-label="Nuskha home" className="w-fit">
+          <Wordmark subline="department" />
+        </Link>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
         <div className="flex flex-col gap-2">

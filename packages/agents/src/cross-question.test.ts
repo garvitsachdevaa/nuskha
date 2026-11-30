@@ -24,7 +24,7 @@ describe('buildCaseSources', () => {
       ['his1', 'history'],
     ]);
     expect(sources[0]!.label).toBe('Patient said at 10:42');
-    expect(sources[1]!.text).toBe('BP 138/88, pulse 84, SpO2 98, temp 37.1 C');
+    expect(sources[1]!.text).toBe('BP 138/88, pulse 84, SpO2 98, temp 98.8 °F'); // shown in °F (stored as 37.1 °C)
   });
 });
 

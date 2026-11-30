@@ -102,7 +102,7 @@ export const GET = withKeyHandling(async (_req: Request, ctx: RouteContext<'/api
       name: c.patient.name,
       age: c.patient.age,
       sex: c.patient.sex,
-      language: c.patient.preferredLanguage,
+      language: c.session.language ?? c.patient.preferredLanguage, // this visit's language
       village: c.patient.village,
       district: c.patient.district,
     },

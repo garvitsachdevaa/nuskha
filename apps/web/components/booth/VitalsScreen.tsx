@@ -2,24 +2,26 @@
 // Vitals: two panels. Patient side is calm (spoken explanation); operator side (English) is the form:
 // unit inside each field, normal range as a hint, out-of-range highlight, "Unavailable" per field,
 // read-from-device, and Skip with a required reason. No placeholder numbers (they look like readings).
+// Temperature is typed in °F (what clinic thermometers show) and saved as °C (the database unit).
 import { useState } from 'react';
 import { Cpu, HeartPulse } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Callout } from '@/components/shared/status';
+import { cToF, fToC } from '@nuskha/clinical/temperature';
 import { cn } from '@/lib/cn';
 import { postVitals, readDevice, type VitalsPayload } from './api';
 import { useBoothI18n } from './i18n-context';
 import { useKiosk, useSpeakOnce } from './kiosk/KioskContext';
 
-type Field = keyof Omit<VitalsPayload, 'source'>;
+type Field = 'bpSys' | 'bpDia' | 'pulse' | 'spo2' | 'tempF' | 'weightKg';
 const FIELDS: { key: Field; label: string; unit: string; normal: string; min: number; max: number; step?: number }[] = [
   { key: 'bpSys', label: 'BP systolic', unit: 'mmHg', normal: '90–139', min: 60, max: 260 },
   { key: 'bpDia', label: 'BP diastolic', unit: 'mmHg', normal: '60–89', min: 30, max: 160 },
   { key: 'pulse', label: 'Pulse', unit: 'bpm', normal: '60–100', min: 30, max: 220 },
   { key: 'spo2', label: 'SpO₂', unit: '%', normal: '95–100', min: 50, max: 100 },
-  { key: 'tempC', label: 'Temperature', unit: '°C', normal: '36.1–37.2', min: 32, max: 43, step: 0.1 },
+  { key: 'tempF', label: 'Temperature', unit: '°F', normal: '97–99', min: 89.6, max: 109.4, step: 0.1 },
   { key: 'weightKg', label: 'Weight', unit: 'kg', normal: '', min: 1, max: 300, step: 0.1 },
 ];
 const OUTSIDE_NORMAL: Partial<Record<Field, (v: number) => boolean>> = {
@@ -27,7 +29,7 @@ const OUTSIDE_NORMAL: Partial<Record<Field, (v: number) => boolean>> = {
   bpDia: (v) => v >= 90 || v < 60,
   pulse: (v) => v > 100 || v < 60,
   spo2: (v) => v < 95,
-  tempC: (v) => v >= 37.8 || v < 35.5,
+  tempF: (v) => v >= 100 || v < 95.9,
 };
 
 export function VitalsScreen({ sessionId, onDone, onEmergency }: { sessionId: string; onDone: () => void; onEmergency: () => void }) {
@@ -44,7 +46,9 @@ export function VitalsScreen({ sessionId, onDone, onEmergency }: { sessionId: st
   const values: VitalsPayload = {};
   for (const f of FIELDS) {
     const v = raw[f.key];
-    if (!unavailable[f.key] && v && Number.isFinite(Number(v))) values[f.key] = Number(v);
+    if (unavailable[f.key] || !v || !Number.isFinite(Number(v))) continue;
+    if (f.key === 'tempF') values.tempC = fToC(Number(v));
+    else values[f.key] = Number(v);
   }
   const hasSomething = Object.keys(values).length > 0;
 
@@ -71,7 +75,11 @@ export function VitalsScreen({ sessionId, onDone, onEmergency }: { sessionId: st
     setBusy(false);
     if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
     const next: Partial<Record<Field, string>> = {};
-    for (const f of FIELDS) if (r.data.reading[f.key] !== undefined) next[f.key] = String(r.data.reading[f.key]);
+    const reading = r.data.reading;
+    for (const f of FIELDS) {
+      const val = f.key === 'tempF' ? (reading.tempC !== undefined ? cToF(reading.tempC) : undefined) : reading[f.key];
+      if (val !== undefined) next[f.key] = String(val);
+    }
     setRaw(next);
     setFromDevice(true);
   }

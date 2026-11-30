@@ -116,7 +116,7 @@ export async function POST(req: Request) {
         { text: 'Antacid, occasional', citations: [cU(u3.id, 'Patient said'), ...(antacid ? [cH(antacid.id, 'History item')] : [])] },
       ],
       allergies: [{ text: 'No known drug allergies', citations: [cU(u4.id, 'Patient said')] }],
-      vitals: [{ text: 'BP 138/88 · pulse 84 · SpO₂ 98% · 37.1 °C · 76 kg', citations: [cV] }],
+      vitals: [{ text: 'BP 138/88 · pulse 84 · SpO₂ 98% · 98.8 °F · 76 kg', citations: [cV] }],
       reports: [{ text: 'Lipid profile: LDL 162 (high), HDL 38 (low), TG 190 (high)', citations: [cR] }],
     },
     specialty: { name: specialty, confidence: 0.7 },

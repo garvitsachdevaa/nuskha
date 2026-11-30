@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { providers } from '@nuskha/providers';
+import { translateForPatient } from '@nuskha/providers';
 import type { LangCode } from '@nuskha/contracts';
 import { withKeyHandling } from '@/lib/api';
 import { guard } from '../_shared';
@@ -13,7 +13,7 @@ const CHANGE_EN = 'Change something';
 async function label(text: string, lang: LangCode): Promise<string> {
   if (lang === 'en-IN') return text;
   try {
-    return await providers.translate().translate(text, { from: 'en-IN', to: lang });
+    return await translateForPatient(text, { to: lang, context: { kind: 'reply' } });
   } catch {
     return text;
   }

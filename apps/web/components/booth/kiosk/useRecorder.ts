@@ -1,14 +1,15 @@
 'use client';
 // Tap-to-start / tap-to-stop recorder (replaces press-and-hold: elderly users tap).
 // Auto-stops at maxMs, and after `autoStopSilenceMs` of silence once speech was heard (0 disables).
+// Defaults are generous (8 s pause, 3 min): a patient pausing to think must not be cut off.
 // Exposes a 0..1 input level for the VoiceOrb meter and elapsed ms.
 // Never throws: `error` is set when the mic is denied or MediaRecorder is missing.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export function useRecorder({
   onAudio,
-  maxMs = 45_000,
-  autoStopSilenceMs = 1500,
+  maxMs = 180_000,
+  autoStopSilenceMs = 8000,
   warmupMs = 400,
   silenceRms = 0.015,
 }: {

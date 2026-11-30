@@ -40,6 +40,18 @@ export const POST = withKeyHandling(
       );
     }
 
+    // Submitted already (e.g. the operator tapped again after a slow first try): return that case.
+    const existing = await prisma.case.findUnique({
+      where: { sessionId: id },
+      select: { id: true, urgency: true, specialtyRequired: true, status: true },
+    });
+    if (existing) {
+      if (existing.status === 'SUBMITTED') await assignCase(existing.id).catch(() => undefined);
+      // Move on to waiting if this session hasn't yet; if it already moved further, keep its state.
+      const state = await transition(id, g.session.state, 'WAITING_FOR_DOCTOR').then((u) => u.state, () => g.session.state);
+      return NextResponse.json({ ok: true, caseId: existing.id, urgency: existing.urgency, specialty: existing.specialtyRequired, etaMinutes: 15, state });
+    }
+
     const bundle = await buildCaseBundle(id);
     if (!bundle) {
       return NextResponse.json({ error: 'SESSION_INCOMPLETE' }, { status: 400 });
@@ -91,7 +103,9 @@ export const POST = withKeyHandling(
       const routed = await assignCase(created.id);
       etaMinutes = routed.etaMinutes;
     } catch (e) {
+      // Leave it for the SLA job, which retries ROUTED cases every minute: the case is never lost.
       console.warn('[submit] assignCase failed:', (e as Error).message);
+      await prisma.case.update({ where: { id: created.id }, data: { status: 'ROUTED' } }).catch(() => undefined);
     }
 
     const updated = await transition(id, g.session.state, 'WAITING_FOR_DOCTOR');

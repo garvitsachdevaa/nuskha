@@ -6,7 +6,8 @@ import { withKeyHandling } from '@/lib/api';
 import { audit } from '@/lib/audit';
 import { emit } from '@/lib/realtime';
 import { requireDoctor } from '../../../_lib/doctor-auth';
-import { cachedTts, isLang, orNotice, readQuestion, speakOrSilent, translateText, type KeyNotice } from '../../../_lib/speech';
+import { cachedTts, orNotice, readQuestion, speakOrSilent, translateText, translateToPatient, type KeyNotice } from '../../../_lib/speech';
+import { visitLanguage } from '../../../_lib/visit-language';
 import { patientAtBooth, toQaItem } from '../../../_lib/qa';
 
 export const dynamic = 'force-dynamic';
@@ -28,9 +29,11 @@ export const POST = withKeyHandling(async (req: Request, ctx: RouteContext<'/api
 
   const c = await prisma.case.findUniqueOrThrow({
     where: { id },
-    select: { patient: { select: { preferredLanguage: true } } },
+    select: { session: { select: { language: true } }, patient: { select: { preferredLanguage: true, sex: true, age: true } } },
   });
-  const patientLang: LangCode = isLang(c.patient.preferredLanguage) ? c.patient.preferredLanguage : 'hi-IN';
+  // The language the patient chose at the booth for this visit (they may be standing there now),
+  // else their saved preference.
+  const patientLang: LangCode = visitLanguage(c.session?.language, c.patient.preferredLanguage);
   const notices: KeyNotice[] = [];
 
   // 1. English copy for the record (best effort).
@@ -40,7 +43,9 @@ export const POST = withKeyHandling(async (req: Request, ctx: RouteContext<'/api
   // 2. Patient-language text, then speech. Either missing → text only (the operator reads it out).
   let text = q.text;
   let audioUrl = '';
-  const toPatient = await orNotice(() => translateText(q.text, q.language, patientLang));
+  // Said to the patient on a call: respectful, in their gender, meaning kept.
+  const addressee = { sex: c.patient.sex as 'MALE' | 'FEMALE' | 'OTHER', age: c.patient.age };
+  const toPatient = await orNotice(() => translateToPatient(q.text, q.language, patientLang, { kind: 'reply', addressee }));
   if (toPatient.notice) {
     notices.push({ ...toPatient.notice, feature: "Spoken questions in the patient's language" });
   } else {

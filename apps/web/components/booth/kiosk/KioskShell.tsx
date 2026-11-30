@@ -6,6 +6,7 @@ import { ArrowLeft, FileText, HeartPulse, ListChecks, Mic, ShieldCheck, UserRoun
 import { langMeta } from '@nuskha/i18n/lang-meta';
 import { Button } from '@/components/ui/button';
 import { Monogram } from '@/components/shared/Wordmark';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Stepper } from '@/components/shared/Stepper';
 import { TranslationStatus } from '@/components/shared/translation';
 import { useNow } from '@/components/shared/Countdown';
@@ -56,12 +57,21 @@ export function KioskShell({ state, onEmergency, children }: { state: string; on
   return (
     <div data-density="kiosk" {...langAttrs(k.lang)} className="flex h-dvh flex-col bg-background select-none">
       <header className="flex h-[72px] shrink-0 items-center gap-4 border-b border-border bg-card px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <Monogram size={32} />
-          <span lang="en" dir="ltr" className="truncate text-title font-semibold">
-            {k.boothName}
-          </span>
-        </div>
+        {/* The logo goes to the home page, after a check: a patient's visit is in progress here. */}
+        <ConfirmDialog
+          trigger={
+            <button type="button" aria-label="Nuskha home" className="flex min-w-0 items-center gap-3 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Monogram size={32} />
+              <span lang="en" dir="ltr" className="truncate text-title font-semibold">
+                {k.boothName}
+              </span>
+            </button>
+          }
+          title="Leave this visit?"
+          body="This goes to the Nuskha home page and leaves this patient's visit unfinished."
+          confirmLabel="Go to home page"
+          onConfirm={() => window.location.assign(new URL('/', window.location.origin).toString())}
+        />
         <div className="flex flex-1 flex-col items-center">
           {step !== undefined && (
             <>

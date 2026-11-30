@@ -1,5 +1,6 @@
 // Resolves a citation chip to the record it points at (pure; unit-tested).
 import type { Citation, CaseView, HistoryView, ReportView, UtteranceView, VitalsView } from './types';
+import { formatTempF } from '@nuskha/clinical/temperature';
 
 export type ResolvedSource =
   | { kind: 'patient_statement'; citation: Citation; utterance: UtteranceView }
@@ -37,7 +38,7 @@ export function formatVitals(v: VitalsView): string {
   if (v.bpSys != null && v.bpDia != null) parts.push(`BP ${v.bpSys}/${v.bpDia}`);
   if (v.pulse != null) parts.push(`pulse ${v.pulse}`);
   if (v.spo2 != null) parts.push(`SpO₂ ${v.spo2}%`);
-  if (v.tempC != null) parts.push(`${v.tempC} °C`);
+  if (v.tempC != null) parts.push(formatTempF(v.tempC));
   if (v.weightKg != null) parts.push(`${v.weightKg} kg`);
   return parts.join(' · ') || 'No readings';
 }

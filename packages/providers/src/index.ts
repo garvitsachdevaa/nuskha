@@ -13,13 +13,19 @@ export {
   registerTranslate,
   registerOcr,
   registerTelephony,
+  isProviderUnavailable,
+  ProviderUnavailableError,
+  resetProviderBench,
 } from './factory';
 export { emitRealtime } from './realtime';
 export { MOCK_FIXTURES, agentTag } from './llm/mock';
 export { MOCK_STT_FIXTURES, silentWav } from './speech/mock';
 
-export type { SpeechToText, TextToSpeech, Translator, SttResult } from './speech/types';
+export type { SpeechToText, TextToSpeech, Translator, SttResult, TranslateContext } from './speech/types';
+export { translateForPatient, translateLinesForPatient } from './speech/patient-translate';
+export { patientRules } from './speech/llm-translate';
 export type { LlmProvider, LlmJsonArgs } from './llm/types';
 export type { TelephonyProvider, CallSegment, Gather } from './telephony/types';
 export type { OcrProvider } from './ocr/types';
-export type { DeviceProvider, VitalsReading } from './device/types';
+export type { DeviceProvider, VitalsHint, VitalsReading } from './device/types';
+export { demoDevice } from './device/demo';

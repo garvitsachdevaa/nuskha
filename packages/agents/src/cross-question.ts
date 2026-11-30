@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { CitationSchema, type Citation } from '@nuskha/contracts';
 import { providers, type LlmProvider } from '@nuskha/providers';
+import { cToF } from '@nuskha/clinical';
 
 export type CaseSource = { id: string; kind: Citation['kind']; label: string; text: string };
 
@@ -47,7 +48,7 @@ export function buildCaseSources(input: {
       v.bpSys != null && v.bpDia != null ? `BP ${v.bpSys}/${v.bpDia}` : null,
       v.pulse != null ? `pulse ${v.pulse}` : null,
       v.spo2 != null ? `SpO2 ${v.spo2}` : null,
-      v.tempC != null ? `temp ${v.tempC} C` : null,
+      v.tempC != null ? `temp ${cToF(v.tempC)} °F` : null,
       v.weightKg != null ? `weight ${v.weightKg} kg` : null,
     ].filter(Boolean);
     if (parts.length) out.push({ id: v.id, kind: 'vitals', label: `Vitals ${hhmm(v.capturedAt)}`, text: parts.join(', ') });

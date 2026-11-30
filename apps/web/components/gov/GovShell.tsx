@@ -106,7 +106,7 @@ export function GovShell({
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setDrawer(true)} aria-label="Open navigation">
             <Menu />
           </Button>
-          <Link href="/gov" className="flex min-w-0 items-center gap-2.5">
+          <Link href="/" aria-label="Nuskha home" className="flex min-w-0 items-center gap-2.5">
             <Monogram size={28} />
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="truncate text-title font-semibold">
