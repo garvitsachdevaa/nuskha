@@ -463,7 +463,7 @@ export function RxEditor({
               </section>
 
               <Card>
-                <CardContent className="grid gap-4 pt-5 md:grid-cols-2">
+                <CardContent className="grid grid-cols-1 gap-4 pt-5 md:grid-cols-2">
                   <Field id="rx-dx" label="Provisional diagnosis" hint="Your wording; printed for the record">
                     <Input disabled={signed} value={form.provisionalDiagnosis} onChange={(e) => edit((f) => ({ ...f, provisionalDiagnosis: e.target.value }))} />
                   </Field>

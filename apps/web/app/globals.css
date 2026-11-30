@@ -216,6 +216,19 @@
   [data-density='compact'] {
     --control-h: 2rem;
   }
+
+  /* Phones: the kiosk's 40px prompts and 24px body would fill a 375px screen with a few words. Tailwind's
+     text-* utilities read these variables, so every booth screen scales without per-screen changes. */
+  @media (max-width: 639.98px) {
+    [data-density='kiosk'] {
+      font-size: 1.125rem;
+      --text-prompt: 1.75rem;
+      --text-display: 2rem;
+      --text-h1: 1.5rem;
+      --text-h1--line-height: 2rem;
+      --text-2xl: 1.25rem;
+    }
+  }
 }
 
 

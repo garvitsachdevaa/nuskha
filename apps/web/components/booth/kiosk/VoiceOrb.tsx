@@ -3,7 +3,7 @@
 //  idle      → "Tap to speak"
 //  listening → level ring + timer, "Tap when you finish" + an "I'm done" button
 //  thinking  → dots (request in flight)
-//  speaking  → waveform + "AI voice" tag (R14)
+//  speaking  → live waveform (follows the AI voice) + "AI voice" tag (R14)
 // Every booth mic waits through pauses (patients stop to think; elderly patients speak slowly), allows
 // up to 3 minutes (long audio is transcribed in pieces) and ends when the patient taps "I'm done".
 // `digits` (a phone/ABHA number or an age) stops a little sooner after the last number.
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { useBoothI18n } from '../i18n-context';
 import { useKiosk } from './KioskContext';
+import { SoundWave } from './SoundWave';
 import { useRecorder } from './useRecorder';
 
 /** Speaking: a pause to think must not end the turn; "I'm done" ends it. */
@@ -87,11 +88,7 @@ export function VoiceOrb({
               ))}
             </span>
           ) : state === 'speaking' ? (
-            <span className="flex h-10 items-center gap-1.5" aria-hidden>
-              {[0.5, 1, 0.7, 0.9, 0.4].map((h, i) => (
-                <span key={i} className="w-1.5 rounded-full bg-white motion-safe:animate-pulse" style={{ height: `${h * 100}%`, animationDelay: `${i * 120}ms` }} />
-              ))}
-            </span>
+            <SoundWave bars={7} className="h-12 gap-1.5" barClassName="w-1.5 bg-white" />
           ) : state === 'listening' ? (
             <Square className="size-12 fill-white" aria-hidden />
           ) : (

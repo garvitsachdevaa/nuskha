@@ -172,11 +172,13 @@ export default async function PrintPage({ params, searchParams }: PageProps<'/rx
                         <bdi dir="ltr">{i.dose}</bdi>
                       </div>
                     </td>
-                    <td {...(translated ? tl : { lang: 'en' })}>{instructionsOf(i, translated)}</td>
-                    <td>
+                    <td data-label={L?.howToTake ? `${L.howToTake} / ${EN.howToTake}` : EN.howToTake} {...(translated ? tl : { lang: 'en' })}>
+                      {instructionsOf(i, translated)}
+                    </td>
+                    <td data-label="When">
                       <DoseSchedule frequency={i.frequency} timing={i.timing as Timing} labels={doseLabels} size="print" />
                     </td>
-                    <td className="rx-days">
+                    <td className="rx-days" data-label={L?.days ? `${L.days} / ${EN.days}` : EN.days}>
                       <bdi dir="ltr">{i.durationDays}</bdi>
                     </td>
                   </tr>

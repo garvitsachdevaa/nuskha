@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/controls';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, TooltipProvider } from '@/components/ui/overlays';
 import { Toaster } from '@/components/ui/toaster';
 import { StatusPill } from '@/components/shared/status';
-import { Wordmark } from '@/components/shared/Wordmark';
+import { Monogram, Wordmark } from '@/components/shared/Wordmark';
 import { cn } from '@/lib/cn';
 import { getJson, logout, sendJson } from './api';
 import type { DoctorMe } from './types';
@@ -51,9 +51,10 @@ export function DoctorShell({ children, wide = true }: { children: ReactNode; wi
       <TooltipProvider>
         <div data-density="compact" className="min-h-dvh bg-background text-body">
           <header className="sticky top-0 z-nav border-b border-border bg-card">
-            <div className={cn('mx-auto flex h-14 items-center gap-6 px-4 sm:px-6', wide ? 'max-w-[1600px]' : 'max-w-5xl')}>
-              <Link href="/" aria-label="Nuskha home">
-                <Wordmark size="sm" />
+            <div className={cn('mx-auto flex h-14 items-center gap-2 px-3 sm:gap-6 sm:px-6', wide ? 'max-w-[1600px]' : 'max-w-5xl')}>
+              <Link href="/" aria-label="Nuskha home" className="shrink-0">
+                <Monogram size={28} className="sm:hidden" />
+                <Wordmark size="sm" className="hidden sm:flex" />
               </Link>
               <nav className="flex items-center gap-1">
                 {nav.map((n) => (
@@ -61,22 +62,26 @@ export function DoctorShell({ children, wide = true }: { children: ReactNode; wi
                     key={n.href}
                     href={n.href}
                     aria-current={n.active ? 'page' : undefined}
-                    className={cn('rounded-md px-3 py-1.5 text-body', n.active ? 'bg-primary-subtle font-semibold text-link' : 'text-secondary-foreground hover:bg-muted')}
+                    className={cn('rounded-md px-2 py-1.5 text-body sm:px-3', n.active ? 'bg-primary-subtle font-semibold text-link' : 'text-secondary-foreground hover:bg-muted')}
                   >
                     {n.label}
                   </Link>
                 ))}
               </nav>
-              <div className="ms-auto flex items-center gap-4">
+              <div className="ms-auto flex items-center gap-2 sm:gap-4">
                 {me && (
                   <label className="flex items-center gap-2 text-small" title="Going unavailable stops new cases; your current cases stay with you.">
                     <Switch checked={me.available} onCheckedChange={(v) => void toggleAvailable(v)} disabled={saving} aria-label="Available for new cases" />
-                    <span className={me.available ? 'font-medium text-success' : 'text-muted-foreground'}>{me.available ? 'Available' : 'Unavailable'}</span>
+                    <span className={cn('hidden sm:inline', me.available ? 'font-medium text-success' : 'text-muted-foreground')}>{me.available ? 'Available' : 'Unavailable'}</span>
                   </label>
                 )}
-                {me?.onCall && <StatusPill tone="info">On call</StatusPill>}
+                {me?.onCall && (
+                  <span className="hidden sm:inline-flex">
+                    <StatusPill tone="info">On call</StatusPill>
+                  </span>
+                )}
                 <DropdownMenu>
-                  <DropdownMenuTrigger className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-muted">
+                  <DropdownMenuTrigger className="flex items-center gap-1 rounded-md px-1 py-1 hover:bg-muted sm:gap-2 sm:px-2">
                     <span className="flex size-8 items-center justify-center rounded-full bg-primary-subtle text-small font-semibold text-link">
                       {me ? initials(me.name) : <UserRound className="size-4" aria-hidden />}
                     </span>

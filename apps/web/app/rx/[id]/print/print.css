@@ -242,3 +242,65 @@
     padding: 0;
   }
 }
+
+/* Phones and narrow windows (screen only, printing is unchanged): the A4 sheet reflows to the screen
+   width instead of forcing sideways scrolling. */
+@media screen and (max-width: 840px) {
+  .rx-a4 {
+    width: auto;
+    max-width: 210mm;
+    min-height: 0;
+    margin: 0 8px;
+    padding: 16px;
+    gap: 14px;
+  }
+  .rx-note {
+    margin: 0 8px 8px;
+  }
+  .rx-band-meta {
+    text-align: start;
+  }
+}
+@media screen and (max-width: 560px) {
+  .rx-a4 .rx-two {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+/* Phones: each medicine becomes a stacked block (labels from data-label); the printed table is unchanged. */
+@media screen and (max-width: 560px) {
+  .rx-a4 .rx-table thead {
+    display: none;
+  }
+  .rx-a4 .rx-table,
+  .rx-a4 .rx-table tbody,
+  .rx-a4 .rx-table tr,
+  .rx-a4 .rx-table td {
+    display: block;
+    width: auto !important;
+  }
+  .rx-a4 .rx-table tr {
+    border: 1px solid #000;
+    margin-bottom: 8px;
+  }
+  .rx-a4 .rx-table td {
+    border: 0;
+    border-top: 1px solid #ccc;
+  }
+  .rx-a4 .rx-table td:first-child {
+    border-top: 0;
+  }
+  .rx-a4 .rx-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 9pt;
+    font-weight: 700;
+    margin-bottom: 1mm;
+  }
+  .rx-a4 .rx-days {
+    text-align: start !important;
+  }
+  .rx-a4 .rx-foot {
+    grid-template-columns: 1fr;
+  }
+}

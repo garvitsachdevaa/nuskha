@@ -163,7 +163,7 @@ export function CaseView({ caseId }: { caseId: string }) {
   return (
     <div className="flex flex-col">
       {/* Sticky case header */}
-      <section className="sticky top-14 z-20 border-b border-border bg-card">
+      <section className="z-20 border-b border-border bg-card md:sticky md:top-14">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Button asChild variant="ghost" size="icon-sm" aria-label="Back to queue">
@@ -198,7 +198,7 @@ export function CaseView({ caseId }: { caseId: string }) {
         </div>
       </section>
 
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 py-4 pb-28 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 py-4 pb-36 sm:px-6 sm:pb-28">
         {accessLeft > 0 && accessLeft < 15 * 60_000 && (
           <Callout tone="warning" icon={Lock} title="Your access to this case ends soon">
             Finish now or request more time. Records are kept when access ends (R11).
@@ -363,22 +363,22 @@ export function CaseView({ caseId }: { caseId: string }) {
 
       {/* Action bar */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
-          <Button variant="ghost" onClick={() => setAskTab('ai')}>
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-1 px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-2 sm:px-6 sm:py-3">
+          <Button variant="ghost" onClick={() => setAskTab('ai')} className="px-2 sm:px-4">
             <Sparkles aria-hidden /> Ask AI
           </Button>
-          <Button variant="ghost" onClick={() => setAskTab('patient')} className="relative">
+          <Button variant="ghost" onClick={() => setAskTab('patient')} className="relative px-2 sm:px-4">
             <MessageCircle aria-hidden /> Ask patient
             {newAnswer && <span className="absolute end-1 top-1 size-2 rounded-full bg-success" aria-label="New answer" />}
           </Button>
           {videoRoom ? (
-            <Button variant="ghost" onClick={() => void startVideo()}>
+            <Button variant="ghost" onClick={() => void startVideo()} className="px-2 sm:px-4">
               <Video aria-hidden /> Video on
             </Button>
           ) : (
             <ConfirmDialog
               trigger={
-                <Button variant="ghost">
+                <Button variant="ghost" className="px-2 sm:px-4">
                   <Video aria-hidden /> Start video
                 </Button>
               }
@@ -390,11 +390,11 @@ export function CaseView({ caseId }: { caseId: string }) {
               }}
             />
           )}
-          <div className="ms-auto flex items-center gap-2">
-            <Button variant="secondary" asChild>
+          <div className="flex w-full items-center gap-2 sm:ms-auto sm:w-auto">
+            <Button variant="secondary" asChild className="hidden sm:inline-flex">
               <Link href="/doctor">Back to queue</Link>
             </Button>
-            <Button size="lg" onClick={() => setRxOpen(true)}>
+            <Button size="lg" onClick={() => setRxOpen(true)} className="flex-1 sm:flex-none">
               <FilePenLine aria-hidden />
               {signed ? 'View prescription' : c.status === 'RX_DRAFTED' ? 'Continue prescription' : 'Prescribe'}
             </Button>
