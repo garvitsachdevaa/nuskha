@@ -144,7 +144,7 @@ export default async function PrintPage({ params, searchParams }: PageProps<'/rx
                   <th>
                     <Bi en={EN.howToTake} local={L?.howToTake} tl={tl} />
                   </th>
-                  <th style={{ width: '36%' }}>
+                  <th style={{ width: '40%' }}>
                     <Bi en="When" local={L ? `${L.morning} · ${L.afternoon} · ${L.night}` : undefined} tl={tl} />
                   </th>
                   <th style={{ width: '9%' }}>
@@ -172,7 +172,7 @@ export default async function PrintPage({ params, searchParams }: PageProps<'/rx
                         <bdi dir="ltr">{i.dose}</bdi>
                       </div>
                     </td>
-                    <td {...tl}>{translated ? clean(i.instructionsPatient) || i.instructionsEn : i.instructionsEn}</td>
+                    <td {...(translated ? tl : { lang: 'en' })}>{instructionsOf(i, translated)}</td>
                     <td>
                       <DoseSchedule frequency={i.frequency} timing={i.timing as Timing} labels={doseLabels} size="print" />
                     </td>
@@ -207,7 +207,9 @@ export default async function PrintPage({ params, searchParams }: PageProps<'/rx
           <section className="rx-danger">
             <div className="rx-danger-title">
               <Call108 title="Call 108" size={thermal ? 22 : 30} />
-              <Bi en={EN.dangerTitle} local={L?.dangerTitle} tl={tl} /> · 108
+              <span>
+                <Bi en={EN.dangerTitle} local={L?.dangerTitle} tl={tl} /> · <bdi dir="ltr">108</bdi>
+              </span>
             </div>
             <ul className="rx-list" {...(rx.dangerSignsPatient.length && translated ? tl : { lang: 'en' })}>
               {dangerList.map((d, n) => (
@@ -260,6 +262,11 @@ export default async function PrintPage({ params, searchParams }: PageProps<'/rx
   );
 }
 
+/** Patient-language instructions when translated; otherwise English, else the cleaned legacy text (never blank). */
+function instructionsOf(i: PrintableItem, translated: boolean) {
+  return translated ? clean(i.instructionsPatient) || i.instructionsEn || '' : i.instructionsEn || clean(i.instructionsPatient);
+}
+
 /** Patient language first, English second (one line when English). */
 function Bi({ en, local, tl }: { en: string; local?: string; tl: { lang: string; dir: 'ltr' | 'rtl' } }) {
   if (!local || local === en) return <>{en}</>;
@@ -306,7 +313,7 @@ function ThermalMed({
         </bdi>
       </div>
       <DoseSchedule frequency={item.frequency} timing={item.timing as Timing} labels={labels} size="sm" />
-      <div {...tl}>{translated ? clean(item.instructionsPatient) || item.instructionsEn : item.instructionsEn}</div>
+      <div {...(translated ? tl : { lang: 'en' })}>{instructionsOf(item, translated)}</div>
       <div className="rx-strong">
         <Bi en={EN.days} local={L?.days} tl={tl} />: <bdi dir="ltr">{item.durationDays}</bdi>
       </div>

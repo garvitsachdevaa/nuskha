@@ -7,7 +7,7 @@ import { EN_DOSE_LABELS, parseFrequency, type DoseLabels, type Timing } from './
 const SIZES = {
   sm: { cell: 'min-w-14 px-1.5 py-1 gap-0.5', icon: 20, text: 'text-caption' },
   md: { cell: 'min-w-20 px-2 py-2 gap-1', icon: 30, text: 'text-small' },
-  print: { cell: 'w-[18mm] min-h-[18mm] px-1 py-1.5 gap-0.5', icon: 34, text: 'text-[10pt]' },
+  print: { cell: 'w-[21mm] min-h-[18mm] px-1 py-1.5 gap-0.5', icon: 32, text: 'text-[9pt]' },
 } as const;
 
 export function DoseSchedule({

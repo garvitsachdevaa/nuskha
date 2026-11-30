@@ -296,6 +296,7 @@ export function RxEditor({
       : [
           { label: 'At least one medicine', done: form.rows.length > 0 },
           { label: 'Every row confirmed', done: form.rows.length > 0 && form.rows.every((r) => r.confirmedByDoctor) },
+          { label: 'All medicines allowed (R10)', done: !rx.items.some((i) => !i.check.ok) },
           { label: 'Patient instructions previewed', done: !!rx.preview && !rx.previewStale && !dirty },
           ...(rx.preview?.backTranslation ? [{ label: 'Back-translation checked', done: btChecked && needsBackTranslationCheck }] : []),
           { label: 'Signature on file', done: rx.doctor.hasSignature },
