@@ -34,19 +34,27 @@ const WRONG_AREA: Record<StaffArea, string> = {
 };
 
 const DEMO_STAFF: { email: string; label: string; area: StaffArea }[] = [
-  { email: 'operator@nuskha.dev', label: 'Booth operator', area: 'booth' },
-  { email: 'dr.rao@nuskha.dev', label: 'Doctor (General Medicine)', area: 'doctor' },
-  { email: 'dr.mehta@nuskha.dev', label: 'Doctor (Cardiology, on call)', area: 'doctor' },
-  { email: 'dr.iyer@nuskha.dev', label: 'Doctor (Orthopaedics)', area: 'doctor' },
+  { email: 'operator@nuskha.dev', label: 'Booth operator · AAM Kothapalli', area: 'booth' },
+  { email: 'operator.nalgonda@nuskha.dev', label: 'Booth operator · Jan Aushadhi Nalgonda', area: 'booth' },
+  { email: 'operator.miryalaguda@nuskha.dev', label: 'Booth operator · AAM Miryalaguda', area: 'booth' },
+  { email: 'operator.chivvemla@nuskha.dev', label: 'Booth operator · AAM Chivvemla', area: 'booth' },
+  { email: 'operator.wyra@nuskha.dev', label: 'Booth operator · AAM Wyra', area: 'booth' },
+  { email: 'dr.rao@nuskha.dev', label: 'Dr. A. Rao · General Medicine', area: 'doctor' },
+  { email: 'dr.mehta@nuskha.dev', label: 'Dr. S. Mehta · Cardiology, on call', area: 'doctor' },
+  { email: 'dr.sharma@nuskha.dev', label: 'Dr. P. Sharma · Paediatrics', area: 'doctor' },
+  { email: 'dr.begum@nuskha.dev', label: 'Dr. N. Begum · Dermatology', area: 'doctor' },
+  { email: 'dr.iyer@nuskha.dev', label: 'Dr. K. Iyer · Orthopaedics, off duty', area: 'doctor' },
+  { email: 'dr.kumar@nuskha.dev', label: 'Dr. R. Kumar · not yet verified', area: 'doctor' },
   { email: 'gov@nuskha.dev', label: 'Health administrator', area: 'gov' },
-  { email: 'dso@nuskha.dev', label: 'Surveillance officer', area: 'gov' },
+  { email: 'dso@nuskha.dev', label: 'District surveillance officer', area: 'gov' },
 ];
 
 const DEMO_PASSWORD = 'demo1234';
 const DEMO_OTP = '123456';
 const DEMO_PATIENTS = [
-  ['9000000001', 'Shubham (Telugu)'],
-  ['9000000002', 'Lakshmi (Telugu)'],
+  ['9000000002', 'Lakshmi Devi · BP, 2 visits, reminders'],
+  ['9000000003', 'Ravi Kumar · diabetes, 2 visits, report'],
+  ['9000000001', 'Shubham Reddy · no visits yet'],
 ] as const;
 
 /** Only allow same-site relative redirects. */

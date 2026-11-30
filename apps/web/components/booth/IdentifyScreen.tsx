@@ -28,6 +28,7 @@ const PHONE_LEN = 10;
 const DEMO_IDS = [
   { id: '91000000000001', label: 'Shubham · ABHA' },
   { id: '91000000000002', label: 'Lakshmi · ABHA' },
+  { id: '91000000000003', label: 'Ravi · ABHA' },
   { id: '9000000001', label: 'Shubham · mobile' },
 ] as const;
 

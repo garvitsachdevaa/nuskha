@@ -14,8 +14,8 @@ async function main() {
     }
   }
   await wipeAll();
-  const { radarEvents } = await seedBase();
-  console.log(`[seed] booths 2, doctors 3, users 6, patients 2, radar events ${radarEvents}. Demo password: demo1234`);
+  const r = await seedBase();
+  console.log(`[seed] booths ${r.booths}, doctors ${r.doctors}, staff logins ${r.users}, cases ${r.cases}, radar events ${r.radarEvents}, alerts ${r.alerts}. Demo password: demo1234`);
 }
 
 main()
