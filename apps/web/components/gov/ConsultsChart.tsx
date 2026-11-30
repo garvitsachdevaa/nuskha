@@ -6,10 +6,10 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 
 type Point = { date: string; count: number };
 
-const SERIES = '#0d9488';
-const GRID = '#e5e5e5';
-const INK = '#404040';
-const MUTED = '#737373';
+const SERIES = '#127a80'; // brand teal (design tokens)
+const GRID = '#eaedf0';
+const INK = '#3b4754';
+const MUTED = '#64707d';
 const H = 280;
 // The top margin is a reserved strip for the tooltip, so it never covers the line.
 const M = { top: 60, right: 44, bottom: 30, left: 36 };
