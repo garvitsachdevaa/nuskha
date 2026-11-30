@@ -75,7 +75,9 @@ services:
     region: singapore
     dockerfilePath: ./docker/Dockerfile
     dockerContext: .
-    dockerCommand: sh -c "pnpm --filter @nuskha/db run deploy-and-seed && pnpm --filter @nuskha/web start"
+    # Migrate + seed-if-empty, then start Next (see root package.json "start:web").
+    # Render does not shell-parse dockerCommand, so keep it free of quotes and &&.
+    dockerCommand: pnpm run start:web
     healthCheckPath: /api/health
     envVars:
       - fromGroup: nuskha-shared
