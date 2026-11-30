@@ -6,7 +6,7 @@ import { auditLog } from './audit';
 import { resolveConsentText } from './i18n-resolve';
 
 export type ConsentType = ConsentKind;
-export type CaptureMethod = 'VOICE' | 'BUTTON' | 'THUMB';
+export type CaptureMethod = 'VOICE' | 'BUTTON' | 'THUMB' | 'OPERATOR_ASSISTED';
 
 export type RecordConsentInput = {
   patientId?: string;

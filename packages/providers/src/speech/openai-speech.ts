@@ -2,14 +2,13 @@ import OpenAI, { toFile } from 'openai';
 import type { SpeechToText, TextToSpeech } from './types';
 import type { LangCode } from '@nuskha/contracts';
 import { requireKey } from '../keys';
+import { openaiClientOptions } from '../openai-client';
 import { toWav16k } from './audio';
 
 let cached: OpenAI | null = null;
 function client(): OpenAI {
   const apiKey = requireKey('OPENAI_API_KEY', 'OpenAI speech');
-  // Optional OpenAI-compatible proxy base URL (Braintrust, OpenRouter, Azure, …).
-  const baseURL = process.env.OPENAI_BASE_URL?.trim() || undefined;
-  if (!cached) cached = new OpenAI({ apiKey, ...(baseURL ? { baseURL } : {}) });
+  if (!cached) cached = new OpenAI(openaiClientOptions(apiKey));
   return cached;
 }
 

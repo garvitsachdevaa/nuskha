@@ -1,12 +1,13 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { NextConfig } from 'next';
-import { loadEnvConfig } from '@next/env';
 
 // Local dev: load the repo-root .env (if any) so one .env serves web + worker + prisma.
-// Docker passes env vars directly; missing .env is fine (zero-.env rule).
-// forceReload: Next has already loaded (and cached) apps/web's env by now; without it this call
-// returns that cache and the root .env is silently ignored, so every key reads as "not set".
-loadEnvConfig(path.resolve(process.cwd(), '../..'), undefined, undefined, true);
+// Node's built-in loader never overrides variables that are already set, so Docker's env still wins,
+// and a missing .env is fine (zero-.env rule). (Next's own loadEnvConfig caches its first directory,
+// apps/web, so it can't be used to load a second one.)
+const rootEnv = path.resolve(process.cwd(), '../..', '.env');
+if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 const nextConfig: NextConfig = {
   transpilePackages: [

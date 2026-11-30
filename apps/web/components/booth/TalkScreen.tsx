@@ -1,220 +1,169 @@
 'use client';
+// Symptom conversation. The first question is shown and spoken; every turn is labelled (patient vs AI,
+// R14); the mic is a tap-to-talk VoiceOrb; read-backs (R6) use the ReadBackCard. Without a speech key
+// the operator types what the patient says.
+// Structured intake: the first question asks for the whole story in one go (server-made, in any of
+// the 22 languages, kept in the transcript); the read-back is the patient's points as a list.
 import { useEffect, useRef, useState } from 'react';
-import { KeyNotSet } from '@/components/KeyNotSet';
+import { Send, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/cn';
 import { fetchIntakePoints, postOpening, postTap, postUtteranceAudio, type IntakePoints } from './api';
-import { playAudio } from './audio';
-import { usePushToTalk } from './usePushToTalk';
-import { BigButton, BilingualPrompt } from './ui';
-import { useBoothText } from './i18n-context';
+import { useBoothI18n } from './i18n-context';
+import { useKiosk } from './kiosk/KioskContext';
+import { OperatorError, ReadBackCard } from './kiosk/parts';
+import { VoiceOrb } from './kiosk/VoiceOrb';
 
-type Bubble = { who: 'patient' | 'ai'; text: string };
+type Bubble = { who: 'ai' | 'patient'; text: string };
 
 export function TalkScreen({
   sessionId,
   voiceAvailable,
-  initialPrompt,
   onStateChange,
 }: {
   sessionId: string;
   voiceAvailable: boolean;
-  initialPrompt?: string;
-  onStateChange: (next: string, emergency: boolean) => void;
+  onStateChange: (next: string, emergency: boolean, teleManas: boolean) => void;
 }) {
-  const [bubbles, setBubbles] = useState<Bubble[]>(
-    initialPrompt ? [{ who: 'ai', text: initialPrompt }] : [],
-  );
+  const { t, loading } = useBoothI18n();
+  const { speak, playUrl } = useKiosk();
+  const fallbackFirst = t('booth.talk.chiefPrompt');
+  const [opening, setOpening] = useState<string | null>(null);
+  const first = opening ?? fallbackFirst;
+  const [bubbles, setBubbles] = useState<Bubble[]>([]);
+  const [points, setPoints] = useState<IntakePoints | null>(null);
   const [busy, setBusy] = useState(false);
   const [readBack, setReadBack] = useState<{ text: string; field: string } | null>(null);
-  // Structured intake: the bullet points of what the patient said, shown for them to confirm.
-  const [points, setPoints] = useState<IntakePoints | null>(null);
   const [typed, setTyped] = useState('');
-  const [keyBanner, setKeyBanner] = useState<{ key: string; feature: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const chatRef = useRef<HTMLDivElement | null>(null);
+  const greeted = useRef(false);
 
-  const pleaseWait = useBoothText('booth.pleaseWait');
-  const tapYes = useBoothText('booth.tapYes');
-  const tapNo = useBoothText('booth.tapNo');
-  const listening = useBoothText('booth.listening');
-  const pressAndSpeak = useBoothText('booth.pressAndSpeak');
-  const voiceUnavailable = useBoothText('booth.operator.voiceUnavailable');
-  const typeHere = useBoothText('booth.operator.typeHere');
-  const send = useBoothText('booth.operator.send');
-
-  const ptt = usePushToTalk({
-    onAudio: async (blob) => {
-      await sendAudio(blob);
-    },
-  });
+  useEffect(() => {
+    if (loading || greeted.current) return;
+    greeted.current = true;
+    void (async () => {
+      // The one detailed opening question; the short built-in prompt is only a fallback.
+      const r = await postOpening(sessionId);
+      if (r.ok && r.data.text) {
+        setOpening(r.data.text);
+        if (r.data.audioUrl) await playUrl(r.data.audioUrl);
+        else await speak(r.data.text);
+      } else {
+        await speak(fallbackFirst);
+      }
+    })();
+  }, [loading, fallbackFirst, speak, playUrl, sessionId]);
 
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' });
-  }, [bubbles.length]);
+  }, [bubbles.length, readBack]);
 
-  // Structured intake: speak the one detailed opening question when the conversation starts.
-  // The server returns the same prompt on a refresh, so this never asks twice.
-  useEffect(() => {
-    if (initialPrompt) return;
-    let cancelled = false;
-    (async () => {
-      const r = await postOpening(sessionId);
-      if (cancelled || !r.ok || !r.data.text) return;
-      setBubbles((prev) => (prev.length ? prev : [{ who: 'ai', text: r.data.text }]));
-      if (r.data.audioUrl) await playAudio(r.data.audioUrl);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionId, initialPrompt]);
-
-  function pushBubble(b: Bubble) {
-    setBubbles((prev) => [...prev, b]);
-  }
-
-  async function handleResponse(r: Awaited<ReturnType<typeof postUtteranceAudio>>) {
+  async function handle(r: Awaited<ReturnType<typeof postUtteranceAudio>>) {
     setBusy(false);
-    if (!r.ok) {
-      if ('keyNotSet' in r) setKeyBanner(r.keyNotSet);
-      return;
-    }
-    const data = r.data;
-    if (data.transcript) pushBubble({ who: 'patient', text: data.transcript });
-    const isPoints = data.readBack?.field === 'summary';
-    if (isPoints) {
-      // The points card replaces the chat bubble; the audio still reads every point aloud.
-      const p = await fetchIntakePoints(sessionId);
-      setPoints(p.ok ? p.data : null);
-      if (!p.ok && data.replyText) pushBubble({ who: 'ai', text: data.replyText });
-    } else {
-      setPoints(null);
-      if (data.replyText) pushBubble({ who: 'ai', text: data.replyText });
-    }
-    setReadBack(data.readBack ?? null);
-    if (data.replyAudioUrl) await playAudio(data.replyAudioUrl);
-    onStateChange(data.state, Boolean(data.emergency));
+    if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key} (${r.keyNotSet.feature})` : r.error);
+    setError(null);
+    const d = r.data;
+    // The patient's points: shown as a list in the read-back card instead of one long AI bubble.
+    const p = d.readBack?.field === 'summary' ? await fetchIntakePoints(sessionId) : null;
+    setPoints(p?.ok ? p.data : null);
+    const aiText = d.replyText && !p?.ok ? [{ who: 'ai' as const, text: d.replyText }] : [];
+    setBubbles((b) => [...b, ...(d.transcript ? [{ who: 'patient' as const, text: d.transcript }] : []), ...aiText]);
+    setReadBack(d.readBack && d.readBack.field !== 'tele_manas' ? d.readBack : null);
+    if (d.replyAudioUrl) await playUrl(d.replyAudioUrl);
+    onStateChange(d.state, Boolean(d.emergency), d.readBack?.field === 'tele_manas');
   }
 
   async function sendAudio(blob: Blob) {
     setBusy(true);
-    const r = await postUtteranceAudio(sessionId, blob);
-    await handleResponse(r as Awaited<ReturnType<typeof postUtteranceAudio>>);
+    await handle(await postUtteranceAudio(sessionId, blob));
   }
-
-  async function sendTap(answer: 'YES' | 'NO' | string) {
+  async function sendTap(answer: string) {
     setBusy(true);
-    const r = await postTap(sessionId, answer);
-    await handleResponse(r as Awaited<ReturnType<typeof postUtteranceAudio>>);
+    await handle(await postTap(sessionId, answer));
   }
 
-  async function sendTyped() {
-    const text = typed.trim();
-    if (!text) return;
-    setTyped('');
-    await sendTap(text);
-  }
+  const all: Bubble[] = [{ who: 'ai', text: first }, ...bubbles];
 
   return (
-    <main className="mx-auto flex min-h-[80vh] w-full max-w-3xl flex-col gap-6 p-6">
-      {keyBanner ? <KeyNotSet keyName={keyBanner.key} feature={keyBanner.feature} /> : null}
-
-      <div
-        ref={chatRef}
-        className="min-h-[40vh] max-h-[55vh] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-4 space-y-3"
-      >
-        {bubbles.map((b, i) => (
-          <div
-            key={i}
-            className={`max-w-[85%] rounded-2xl px-5 py-4 text-2xl leading-snug ${
-              b.who === 'ai'
-                ? 'bg-blue-50 text-blue-950'
-                : 'bg-emerald-50 text-emerald-950 ml-auto'
-            }`}
-          >
-            {b.text}
+    <div className="flex h-full w-full max-w-4xl flex-col gap-5">
+      <div ref={chatRef} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pe-1" aria-live="polite">
+        {all.map((b, i) => (
+          <div key={i} className={cn('flex max-w-[85%] flex-col gap-1', b.who === 'patient' ? 'self-end items-end' : 'self-start')}>
+            <span className={cn('inline-flex items-center gap-1 text-small font-medium', b.who === 'ai' ? 'text-ai' : 'text-secondary-foreground')}>
+              {b.who === 'ai' && <Sparkles aria-hidden className="size-3.5" />}
+              {b.who === 'ai' ? t('booth.talk.assistant') : t('booth.talk.you')}
+            </span>
+            <p
+              className={cn(
+                'rounded-xl px-5 py-3 text-h3',
+                b.who === 'ai' ? 'rounded-ss-sm border border-border bg-card' : 'rounded-se-sm bg-primary-subtle',
+                i === all.length - 1 && b.who === 'ai' && !readBack && 'text-h2 font-semibold',
+              )}
+            >
+              {b.text}
+            </p>
           </div>
         ))}
-        {busy ? <p className="text-center text-neutral-500">{pleaseWait}</p> : null}
       </div>
 
+      {error && <OperatorError>{error}</OperatorError>}
+
       {readBack?.field === 'summary' && points ? (
-        <div className="space-y-5 rounded-2xl border-2 border-blue-200 bg-white p-6">
-          <div>
-            <h2 className="text-3xl font-semibold text-neutral-900">{points.labels.title}</h2>
-            {points.labels.title !== points.labels.titleEn ? (
-              <p className="text-base text-neutral-500">{points.labels.titleEn}</p>
-            ) : null}
-          </div>
-          <ul className="space-y-3">
-            {points.points.map((p, i) => (
-              <li key={i} className="flex gap-3">
-                <span className="mt-1 text-2xl text-blue-600">•</span>
-                <span>
-                  <span className="block text-2xl leading-snug text-neutral-900">{p.patient}</span>
-                  {p.patient !== p.en ? <span className="block text-base text-neutral-500">{p.en}</span> : null}
+        <ReadBackCard
+          heard={
+            <span className="mx-auto flex max-w-3xl flex-col gap-3 text-start">
+              {points.points.map((pt, i) => (
+                <span key={i} className="flex gap-3">
+                  <span aria-hidden className="text-primary">•</span>
+                  <span className="flex flex-col">
+                    <span className="text-h3 font-semibold">{pt.patient}</span>
+                    {pt.patient !== pt.en && (
+                      <span lang="en" dir="ltr" className="text-body font-normal text-muted-foreground">
+                        {pt.en}
+                      </span>
+                    )}
+                  </span>
                 </span>
-              </li>
-            ))}
-          </ul>
-          <div className="grid grid-cols-2 gap-6">
-            <BigButton onClick={() => sendTap('YES')} variant="yes" disabled={busy}>
-              ✅ {tapYes}
-            </BigButton>
-            <BigButton onClick={() => sendTap('NO')} variant="no" disabled={busy}>
-              ✏️ {points.labels.change}
-            </BigButton>
-          </div>
-        </div>
+              ))}
+            </span>
+          }
+          onYes={() => void sendTap('YES')}
+          onChange={() => void sendTap('NO')}
+          busy={busy}
+        />
       ) : readBack ? (
-        <div className="space-y-4">
-          <BilingualPrompt primary={readBack.text} />
-          <div className="grid grid-cols-2 gap-6">
-            <BigButton onClick={() => sendTap('YES')} variant="yes" disabled={busy}>
-              ✅ {tapYes}
-            </BigButton>
-            <BigButton onClick={() => sendTap('NO')} variant="no" disabled={busy}>
-              ✏️ {tapNo}
-            </BigButton>
-          </div>
-        </div>
+        <ReadBackCard heard={readBack.text} onYes={() => void sendTap('YES')} onChange={() => void sendTap('NO')} busy={busy} />
       ) : voiceAvailable ? (
-        <div className="flex flex-col items-center gap-3">
-          <button
-            type="button"
-            onClick={ptt.toggle}
-            disabled={busy || ptt.status === 'starting' || ptt.status === 'stopping'}
-            className={`h-44 w-44 rounded-full border-8 text-2xl font-bold shadow-xl focus:outline-none focus:ring-8 disabled:opacity-60 ${
-              ptt.status === 'recording'
-                ? 'bg-red-600 border-red-200 text-white animate-pulse'
-                : 'bg-blue-600 border-blue-200 text-white hover:bg-blue-700'
-            }`}
-          >
-            {ptt.status === 'recording' ? '⏹' : '🎤'}
-          </button>
-          <p className="text-xl text-neutral-700">
-            {ptt.status === 'recording'
-              ? listening
-              : ptt.status === 'starting'
-                ? pleaseWait
-                : pressAndSpeak}
-          </p>
-          {ptt.error ? <p className="text-red-600">{ptt.error}</p> : null}
+        <div className="flex justify-center pb-2">
+          <VoiceOrb onAudio={(b) => void sendAudio(b)} busy={busy} />
         </div>
       ) : (
-        <div className="space-y-3">
-          <p className="text-sm text-neutral-500">{voiceUnavailable}</p>
-          <div className="flex gap-3">
-            <input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') sendTyped(); }}
-              placeholder={typeHere}
-              className="flex-1 rounded-2xl border border-neutral-300 px-5 py-4 text-xl"
-            />
-            <BigButton onClick={sendTyped} disabled={busy || !typed.trim()}>
-              {send}
-            </BigButton>
+        <form
+          lang="en"
+          dir="ltr"
+          className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = typed.trim();
+            if (!text) return;
+            setTyped('');
+            void sendTap(text);
+          }}
+        >
+          <label htmlFor="op-typed" className="text-small font-medium text-secondary-foreground">
+            Voice is not available. Operator: type what the patient says.
+          </label>
+          <div className="flex gap-2">
+            <Input id="op-typed" value={typed} onChange={(e) => setTyped(e.target.value)} className="h-14 text-h3" />
+            <Button type="submit" size="lg" loading={busy} disabled={!typed.trim()}>
+              <Send aria-hidden />
+              Send
+            </Button>
           </div>
-        </div>
+        </form>
       )}
-    </main>
+    </div>
   );
 }

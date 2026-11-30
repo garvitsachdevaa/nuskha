@@ -12,9 +12,8 @@ export const GET = withKeyHandling(
       return NextResponse.json({ error: 'UNKNOWN_LANGUAGE', lang }, { status: 400 });
     }
     const tree = await resolveBoothStrings(lang);
-    // The cache check runs under STORAGE_DIR; this route is already server-side.
-    return NextResponse.json(tree, {
-      headers: { 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
-    });
+    // No browser caching: a kiosk must never show stale strings after an update (consent wording is R12).
+    // The translated-tree cache for draft languages lives server-side under STORAGE_DIR.
+    return NextResponse.json(tree, { headers: { 'Cache-Control': 'no-store' } });
   },
 );

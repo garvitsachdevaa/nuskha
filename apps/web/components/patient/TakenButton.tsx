@@ -1,8 +1,10 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
-export function TakenButton({ reminderId, label, errorLabel }: { reminderId: string; label: string; errorLabel: string }) {
+export function TakenButton({ reminderId, label, errorLabel, size = 'lg' }: { reminderId: string; label: string; errorLabel: string; size?: 'md' | 'lg' }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -16,11 +18,14 @@ export function TakenButton({ reminderId, label, errorLabel }: { reminderId: str
   }
   return (
     <div className="flex flex-col items-stretch gap-1">
-      <button type="button" onClick={mark} disabled={busy}
-        className="rounded-xl bg-teal-700 px-5 py-3 text-lg font-semibold text-white disabled:opacity-50">
-        ✓ {label}
-      </button>
-      {error && <span role="alert" className="text-sm text-red-700">{errorLabel}</span>}
+      <Button size={size} onClick={() => void mark()} loading={busy}>
+        {!busy && <Check aria-hidden strokeWidth={3} />} {label}
+      </Button>
+      {error && (
+        <span role="alert" className="text-small text-emergency">
+          {errorLabel}
+        </span>
+      )}
     </div>
   );
 }

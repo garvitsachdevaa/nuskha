@@ -18,14 +18,5 @@ export async function patientPage() {
   return { patientId: me.id, name: me.name, lang, t };
 }
 
-const TZ = 'Asia/Kolkata';
-export const fmtDate = (d: Date, lang: string) => d.toLocaleDateString(lang, { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' });
-export const fmtDateTime = (d: Date, lang: string) =>
-  d.toLocaleString(lang, { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-/** "HH:MM" (24h) → e.g. "8:00 am" in the patient's language. */
-export const fmtHHMM = (hhmm: string, lang: string) =>
-  new Date(Date.UTC(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5)))).toLocaleTimeString(lang, {
-    timeZone: 'UTC',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+// Latin digits + IST for every clinical date/time (spec §4.4). Same signatures as before.
+export { fmtDate, fmtDateTime, fmtHHMM } from './fmt';

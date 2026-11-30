@@ -1,9 +1,15 @@
 'use client';
 // Phone simulator (A6): the default call path, no keys needed. Looks like a phone: idle → incoming call
-// (ringtone, Answer/Decline) → in-call captions + audio → keypad / hold-to-speak when the call asks → ended.
+// (ringtone, Answer/Decline) → in-call captions + audio → keypad / tap-to-speak when the call asks → ended.
+// R14: the caller is labelled as an AI assistant on every screen of the call.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { FastForward, FlaskConical, Mic, MicOff, Phone, PhoneOff, Smartphone, Sparkles, Square, Volume2 } from 'lucide-react';
 import { ROOMS } from '@nuskha/contracts';
+import { langMeta } from '@nuskha/i18n/lang-meta';
 import { KeyNotSet } from '@/components/KeyNotSet';
+import { Button } from '@/components/ui/button';
+import { useNow } from '@/components/shared/Countdown';
+import { Monogram } from '@/components/shared/Wordmark';
 import { useRealtime } from '@/components/useRealtime';
 import { fetchJson } from '@/lib/fetchJson';
 
@@ -83,6 +89,9 @@ export function PhoneSimulator({ patientParam }: { patientParam: string }) {
   const [recording, setRecording] = useState(false);
   const [lastHeard, setLastHeard] = useState<Turn['heard'] | null>(null);
   const [ffNote, setFfNote] = useState<string | null>(null);
+  const [callStart, setCallStart] = useState<number | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [speaker, setSpeaker] = useState(true);
   const audio = useRef<HTMLAudioElement | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -147,6 +156,7 @@ export function PhoneSimulator({ patientParam }: { patientParam: string }) {
 
   const answer = async (callId: string) => {
     const r = await post(callId, { action: 'answer' });
+    setCallStart(Date.now());
     if (r.ok) showTurn(r.data);
     else setState({ kind: 'ended' });
   };
@@ -226,117 +236,175 @@ export function PhoneSimulator({ patientParam }: { patientParam: string }) {
   const anyMissingAudio = state.kind === 'incall' && state.turn.say.some((s) => !s.audioUrl);
   const gather = state.kind === 'incall' && state.waiting ? state.turn.gather : null;
   const clock = useClock();
+  const now = useNow(1000);
+  const secs = callStart ? Math.max(0, Math.floor((now - callStart) / 1000)) : 0;
+  const callLang = state.kind === 'incall' ? state.turn.language : 'en-IN';
+  const capAttrs = { lang: callLang.split('-')[0], dir: langMeta(callLang).dir } as const;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-200 p-3">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-ink-200 p-4 lg:flex-row lg:items-start lg:justify-center lg:pt-10">
       {phone && <PhoneRealtime patientId={phone.patientId} onIncoming={onIncoming} />}
-      <audio ref={audio} onEnded={advance} onError={() => window.setTimeout(advance, 1500)} className="hidden" />
+      <audio ref={audio} muted={muted} onEnded={advance} onError={() => window.setTimeout(advance, 1500)} className="hidden" />
 
-      <div className="flex h-[min(760px,calc(100vh-24px))] w-full max-w-[380px] flex-col overflow-hidden rounded-[2.5rem] border-[10px] border-gray-900 bg-gray-950 text-white shadow-2xl">
-        <div className="flex justify-between px-6 pt-3 text-xs text-gray-400">
+      {/* Demo controls: outside the phone so the phone stays believable */}
+      <aside className="order-2 flex w-full max-w-[380px] flex-col gap-3 rounded-lg border border-border bg-card p-4 lg:order-1 lg:w-72">
+        <p className="flex items-center gap-2 text-small font-semibold text-priority">
+          <FlaskConical aria-hidden className="size-4" /> Demo controls
+        </p>
+        <p className="text-small text-secondary-foreground">This phone stands in for {phone?.firstName ?? 'the patient'}&apos;s mobile. Fast-forward a follow-up call:</p>
+        <Button variant="secondary" onClick={() => void fastForward('REMINDER')}>
+          <FastForward aria-hidden /> Day 2, 8:00 am reminder
+        </Button>
+        <Button variant="secondary" onClick={() => void fastForward('CHECKIN')}>
+          <FastForward aria-hidden /> Day 3, 10:00 am check-in
+        </Button>
+        {ffNote && <p className="text-small text-secondary-foreground">{ffNote}</p>}
+        {anyMissingAudio && <KeyNotSet keyName={SPEECH_KEY} feature="Spoken call audio (captions only)" />}
+        {speechMissing && <KeyNotSet keyName={SPEECH_KEY} feature="Spoken answers (use the keypad)" />}
+      </aside>
+
+      <div className="order-1 flex h-[min(760px,calc(100dvh-32px))] w-full max-w-[380px] flex-col overflow-hidden rounded-[2.75rem] border-[10px] border-ink-900 bg-ink-900 text-white shadow-e3 lg:order-2">
+        <div className="flex justify-between px-7 pt-3 text-caption text-ink-300" dir="ltr">
           <span>{clock}</span>
-          <span>Nuskha sim · {phone?.phoneMasked ?? '…'}</span>
+          <span>{phone?.phoneMasked ?? ''}</span>
         </div>
 
         <div className="flex flex-1 flex-col px-5 py-4">
-          {state.kind === 'loading' && <p className="m-auto text-gray-400">Starting…</p>}
-          {state.kind === 'error' && <p className="m-auto text-center text-red-300">{state.message}</p>}
+          {state.kind === 'loading' && <p className="m-auto text-ink-300">Starting…</p>}
+          {state.kind === 'error' && <p className="m-auto text-center text-emergency-border">{state.message}</p>}
 
           {(state.kind === 'idle' || state.kind === 'ended') && (
-            <div className="m-auto text-center">
-              <div className="text-5xl">📱</div>
-              <p className="mt-3 text-lg">{state.kind === 'ended' ? 'Call ended' : `Hi ${phone?.firstName ?? ''}`}</p>
-              <p className="mt-1 text-sm text-gray-400">{state.kind === 'ended' ? '' : 'Waiting for calls from Nuskha Health…'}</p>
-              {state.kind === 'idle' && (
-                <div className="mt-8 flex flex-col gap-2">
-                  <button onClick={() => void fastForward('REMINDER')} className="rounded-full bg-gray-800 px-4 py-2 text-sm hover:bg-gray-700">
-                    ⏩ Day 2, 8:00 AM (reminder)
-                  </button>
-                  <button onClick={() => void fastForward('CHECKIN')} className="rounded-full bg-gray-800 px-4 py-2 text-sm hover:bg-gray-700">
-                    ⏩ Day 3, 10:00 AM (check-in)
-                  </button>
-                  {ffNote && <p className="text-xs text-gray-400">{ffNote}</p>}
-                </div>
+            <div className="m-auto flex flex-col items-center gap-2 text-center">
+              {state.kind === 'ended' ? <PhoneOff aria-hidden className="size-12 text-ink-300" /> : <Smartphone aria-hidden className="size-12 text-ink-300" strokeWidth={1.5} />}
+              <p className="text-title">{state.kind === 'ended' ? 'Call ended' : `Hi ${phone?.firstName ?? ''}`}</p>
+              {state.kind === 'ended' && callStart ? (
+                <p className="text-small tabular-nums text-ink-300">
+                  <bdi dir="ltr">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</bdi>
+                </p>
+              ) : (
+                <p className="text-small text-ink-300">No calls right now</p>
               )}
             </div>
           )}
 
           {state.kind === 'ringing' && (
-            <div className="flex flex-1 flex-col items-center justify-between py-10">
-              <div className="text-center">
-                <p className="text-sm text-gray-400">Incoming call</p>
-                <p className="mt-2 text-3xl font-semibold">Nuskha Health</p>
-                <div className="mx-auto mt-6 h-20 w-20 animate-pulse rounded-full bg-green-600/30 text-center text-5xl leading-[5rem]">📞</div>
+            <div className="flex flex-1 flex-col items-center justify-between py-8">
+              <div className="flex flex-col items-center gap-2 text-center">
+                <p className="text-small text-ink-300">Incoming call</p>
+                <span className="mt-2 flex size-24 items-center justify-center rounded-full bg-brand-600 motion-safe:animate-pulse">
+                  <Monogram size={56} />
+                </span>
+                <p className="mt-3 text-h2 font-semibold">Nuskha Health</p>
+                <p className="text-small text-ink-300">Govt. teleconsultation helpline</p>
+                <AiChip />
               </div>
               <div className="flex w-full justify-around">
-                <button onClick={() => void decline(state.callId)} className="h-16 w-16 rounded-full bg-red-600 text-2xl" aria-label="Decline">
-                  ✕
-                </button>
-                <button onClick={() => void answer(state.callId)} className="h-16 w-16 rounded-full bg-green-600 text-2xl" aria-label="Answer">
-                  ✓
-                </button>
+                <CallButton tone="decline" label="Decline" onClick={() => void decline(state.callId)} />
+                <CallButton tone="answer" label="Answer" onClick={() => void answer(state.callId)} />
               </div>
             </div>
           )}
 
           {state.kind === 'incall' && (
-            <div className="flex flex-1 flex-col">
-              <p className="text-center text-sm text-gray-400">Nuskha Health · {state.turn.type.replace('_', ' ').toLowerCase()}</p>
-              <div className="mt-4 flex-1 overflow-y-auto rounded-2xl bg-gray-900 p-4">
+            <div className="flex flex-1 flex-col gap-3">
+              <div className="flex flex-col items-center gap-1 text-center">
+                <p className="text-title font-semibold">Nuskha Health</p>
+                <p className="text-small tabular-nums text-ink-300">
+                  <bdi dir="ltr">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</bdi> · {state.turn.type.replace(/_/g, ' ').toLowerCase()}
+                </p>
+                <AiChip />
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-2xl bg-ink-700/40 p-4" aria-live="polite">
+                <p className="flex items-center gap-1.5 text-caption font-medium text-ink-300">
+                  {gather ? (
+                    <>
+                      <Mic aria-hidden className="size-3.5" /> Your turn to answer
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 aria-hidden className="size-3.5" /> Assistant speaking ({state.index + 1}/{state.turn.say.length})
+                    </>
+                  )}
+                </p>
                 {current && (
                   <>
-                    <p className="text-xl leading-snug" lang={state.turn.language}>
+                    <p className="text-h3 leading-snug" {...capAttrs}>
                       {current.text}
                     </p>
-                    {current.textEn && <p className="mt-2 text-xs text-gray-400">{current.textEn}</p>}
+                    {current.textEn && current.textEn !== current.text && (
+                      <p lang="en" className="text-caption text-ink-300">
+                        {current.textEn}
+                      </p>
+                    )}
                   </>
                 )}
                 {lastHeard && (
-                  <p className="mt-3 border-t border-gray-800 pt-2 text-xs text-gray-500">
-                    You said: “{lastHeard.transcript}” → {lastHeard.outcome.toLowerCase()}
+                  <p className="mt-auto border-t border-ink-700 pt-2 text-caption text-ink-300">
+                    You said: “{lastHeard.transcript}” · {lastHeard.outcome.toLowerCase()}
                   </p>
                 )}
               </div>
-              {anyMissingAudio && (
-                <div className="mt-2 text-xs text-gray-900">
-                  <KeyNotSet keyName={SPEECH_KEY} feature="Spoken call audio (captions only)" />
-                </div>
-              )}
 
-              {gather ? (
-                <div className="mt-3">
-                  <div className="grid grid-cols-3 gap-2">
+              {gather && (
+                <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-3 gap-2" dir="ltr">
                     {KEYS.map((k) => (
-                      <button key={k} onClick={() => void press(k)} className="h-12 rounded-full bg-gray-800 text-xl active:bg-gray-600">
+                      <button key={k} onClick={() => void press(k)} className="h-11 rounded-full bg-ink-700 text-h3 tabular-nums active:bg-ink-500">
                         {k}
                       </button>
                     ))}
                   </div>
-                  {speechMissing ? (
-                    <div className="mt-2 text-xs text-gray-900">
-                      <KeyNotSet keyName={SPEECH_KEY} feature="Spoken answers (use the keypad)" />
-                    </div>
-                  ) : (
+                  {!speechMissing && (
                     <button
-                      onPointerDown={() => void startTalk()}
-                      onPointerUp={() => void stopTalk()}
-                      onPointerLeave={() => recording && void stopTalk()}
-                      className={`mt-3 w-full touch-none rounded-full py-3 text-base font-semibold ${recording ? 'bg-red-600' : 'bg-blue-600'}`}
+                      onClick={() => void (recording ? stopTalk() : startTalk())}
+                      aria-pressed={recording}
+                      className={`flex w-full items-center justify-center gap-2 rounded-full py-3 text-body font-semibold ${recording ? 'bg-emergency' : 'bg-brand-600'}`}
                     >
-                      {recording ? '● Listening… release to send' : '🎤 Hold to speak'}
+                      {recording ? <Square aria-hidden className="size-4 fill-current" /> : <Mic aria-hidden className="size-5" />}
+                      {recording ? 'Listening… tap to send' : 'Tap to speak'}
                     </button>
                   )}
-                  {gather.expect === 'TEACHBACK' && <p className="mt-1 text-center text-xs text-gray-400">Answer in your own words (hold to speak).</p>}
+                  {gather.expect === 'TEACHBACK' && <p className="text-center text-caption text-ink-300">Answer in your own words.</p>}
                 </div>
-              ) : (
-                <p className="mt-3 text-center text-xs text-gray-500">
-                  {state.index + 1}/{state.turn.say.length} · listening…
-                </p>
               )}
+
+              <div className="flex items-center justify-around pt-1">
+                <RoundToggle on={muted} onClick={() => setMuted((m) => !m)} label={muted ? 'Unmute' : 'Mute'} icon={muted ? <MicOff className="size-5" /> : <Mic className="size-5" />} />
+                <CallButton tone="decline" label="End call" onClick={() => setState({ kind: 'ended' })} />
+                <RoundToggle on={speaker} onClick={() => setSpeaker((s) => !s)} label="Speaker" icon={<Volume2 className="size-5" />} />
+              </div>
             </div>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function AiChip() {
+  return (
+    <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-ai-border/40 bg-ai/30 px-2.5 py-0.5 text-caption font-medium text-white">
+      <Sparkles aria-hidden className="size-3" /> AI assistant (automated call)
+    </span>
+  );
+}
+
+function CallButton({ tone, label, onClick }: { tone: 'answer' | 'decline'; label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="flex flex-col items-center gap-1.5 text-caption" aria-label={label}>
+      <span className={`flex size-16 items-center justify-center rounded-full ${tone === 'answer' ? 'bg-success' : 'bg-emergency'}`}>
+        {tone === 'answer' ? <Phone aria-hidden className="size-7 fill-current" /> : <PhoneOff aria-hidden className="size-7" />}
+      </span>
+      {label}
+    </button>
+  );
+}
+
+function RoundToggle({ on, onClick, label, icon }: { on: boolean; onClick: () => void; label: string; icon: React.ReactNode }) {
+  return (
+    <button onClick={onClick} aria-pressed={on} className="flex flex-col items-center gap-1.5 text-caption" aria-label={label}>
+      <span className={`flex size-12 items-center justify-center rounded-full ${on ? 'bg-white text-ink-900' : 'bg-ink-700'}`}>{icon}</span>
+      {label}
+    </button>
   );
 }

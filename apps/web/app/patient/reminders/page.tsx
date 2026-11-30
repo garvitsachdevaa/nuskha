@@ -2,6 +2,8 @@
 import { patientReminderPlans } from '@nuskha/domain';
 import { ReadAloud } from '@/components/patient/ReadAloud';
 import { ReminderPlanCard } from '@/components/patient/ReminderPlanCard';
+import { BellRing } from 'lucide-react';
+import { EmptyState } from '@/components/shared/states';
 import { fmtHHMM, patientPage } from '@/lib/patient';
 
 export const dynamic = 'force-dynamic';
@@ -29,13 +31,16 @@ export default async function PatientRemindersPage() {
     save: t('patient.reminders.save'),
     saved: t('patient.reminders.saved'),
     error: t('patient.error'),
+    stopTitle: t('patient.reminders.stopTitle'),
+    stopBody: t('patient.reminders.stopBody'),
+    cancel: t('patient.cancel'),
   };
 
   return (
     <>
-      <h1 className="text-3xl font-bold">{t('patient.reminders.title')}</h1>
+      <h1 className="text-h1 font-semibold">{t('patient.reminders.title')}</h1>
       <ReadAloud text={spoken} lang={lang} label={t('patient.readAloud')} busyLabel={t('patient.reading')} />
-      {plans.length === 0 && <p className="rounded-2xl bg-white p-6 text-neutral-600">{t('patient.reminders.none')}</p>}
+      {plans.length === 0 && <EmptyState icon={BellRing} title={t('patient.reminders.none')} />}
       {plans.map((p) => (
         <ReminderPlanCard
           key={p.id}

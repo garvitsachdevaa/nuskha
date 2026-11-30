@@ -47,7 +47,10 @@ export function isApplicable(
   q: QuestionItem,
   patient: PatientContext | undefined,
 ): boolean {
-  if (q.requiresSex && patient?.sex && q.requiresSex !== patient.sex) return false;
+  // Unknown sex/age always passes (never hide a question on missing data). OTHER is not excluded from
+  // FEMALE-only questions (they may be pregnant); only the opposite binary sex is.
+  if (q.requiresSex === 'FEMALE' && patient?.sex === 'MALE') return false;
+  if (q.requiresSex === 'MALE' && patient?.sex === 'FEMALE') return false;
   if (q.ageMin !== undefined && patient?.age !== undefined && patient.age < q.ageMin) return false;
   if (q.ageMax !== undefined && patient?.age !== undefined && patient.age > q.ageMax) return false;
   if (q.asksAfter && !(patient?.yesAnswers ?? []).includes(q.asksAfter)) return false;

@@ -1,14 +1,13 @@
 import OpenAI from 'openai';
 import type { LlmJsonArgs, LlmProvider } from './types';
 import { requireKey } from '../keys';
+import { openaiClientOptions } from '../openai-client';
 
 let cached: OpenAI | null = null;
 function client() {
   // Created lazily so a missing key never crashes startup; requireKey throws KeyNotSetError at call time.
   const apiKey = requireKey('OPENAI_API_KEY', 'AI assistant');
-  // Optional OpenAI-compatible proxy (Braintrust, OpenRouter, Azure, LiteLLM, …). Default: openai.com.
-  const baseURL = process.env.OPENAI_BASE_URL?.trim() || undefined;
-  if (!cached) cached = new OpenAI({ apiKey, ...(baseURL ? { baseURL } : {}) });
+  if (!cached) cached = new OpenAI(openaiClientOptions(apiKey));
   return cached;
 }
 

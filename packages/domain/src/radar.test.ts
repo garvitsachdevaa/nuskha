@@ -110,6 +110,12 @@ describe.skipIf(!dbUp)('radar (DB)', () => {
     expect(cells.every((c) => c.count >= kMin)).toBe(true);
   });
 
+  it('reports how much was suppressed, without revealing which cells (R13)', async () => {
+    const { suppressed } = await radarCells({ district: DISTRICT });
+    expect(suppressed.groups).toBeGreaterThanOrEqual(1); // the COUGH group (4 < 5)
+    expect(suppressed.cases).toBeGreaterThanOrEqual(4);
+  });
+
   it('no event is recorded without RADAR consent when a session is given (R12)', async () => {
     const skipped = await recordRadarEvent({ boothId: ids.booth, cluster: 'FEVER_RASH', age: 30, sex: 'MALE', sessionId: ids.session });
     expect(skipped).toBeNull();

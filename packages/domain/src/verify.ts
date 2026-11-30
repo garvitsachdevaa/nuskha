@@ -1,5 +1,6 @@
 // Public prescription verification (the QR on the printout → /verify/<token>). OWNER: Garvit.
-// Shows ONLY: doctor name, registration number, date, medicines, signed status.
+// Shows ONLY: doctor name, registration number, date, medicines, signed status, prescription number,
+// facility, and a minimal patient match key (initials, age, sex) so the pharmacist can check the person.
 // Never: diagnosis, advice, patient name / phone / address, case details.
 import { prisma } from '@nuskha/db';
 import { auditLog } from './audit';
@@ -12,6 +13,10 @@ export type VerifiedRx =
       registrationNumber: string;
       council: string;
       signedAt: Date;
+      rxNo: string;
+      facility: string;
+      validUntil: Date;
+      patient: { initials: string; age: number; sex: string };
       medicines: {
         medicineGeneric: string;
         medicineBrand: string | null;
@@ -36,6 +41,7 @@ export async function verifyPrescription(token: string): Promise<VerifiedRx> {
       status: true,
       signedAt: true,
       doctor: { select: { name: true, registrationNumber: true, council: true } },
+      case: { select: { patient: { select: { name: true, age: true, sex: true } }, session: { select: { booth: { select: { name: true } } } } } },
       items: {
         select: {
           medicineGeneric: true, medicineBrand: true, strength: true, form: true,
@@ -53,6 +59,18 @@ export async function verifyPrescription(token: string): Promise<VerifiedRx> {
     registrationNumber: rx.doctor.registrationNumber,
     council: rx.doctor.council,
     signedAt: rx.signedAt,
+    rxNo: `RX-${rx.id.slice(-8).toUpperCase()}`,
+    facility: rx.case.session.booth.name,
+    validUntil: new Date(rx.signedAt.getTime() + Math.max(1, ...rx.items.map((i) => i.durationDays)) * 86_400_000),
+    patient: {
+      initials: rx.case.patient.name
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w[0]!.toUpperCase())
+        .join('.'),
+      age: rx.case.patient.age,
+      sex: rx.case.patient.sex,
+    },
     medicines: rx.items,
   };
 }

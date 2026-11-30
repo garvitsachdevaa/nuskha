@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Mic, Square } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useRecorder } from './useRecorder';
 
 /** Record once (mixed Hindi/English is fine), stop → hands the audio to the parent. */
@@ -14,7 +16,7 @@ export function DictateButton({ onAudio, disabled }: { onAudio: (audio: Blob) =>
     return () => clearInterval(t);
   }, [startedAt]);
 
-  if (!rec.supported) return <p className="text-sm text-gray-500">Recording is not supported in this browser. Type the dictation instead.</p>;
+  if (!rec.supported) return <p className="text-small text-muted-foreground">Recording is not supported in this browser. Type the dictation instead.</p>;
 
   const toggle = async () => {
     if (!rec.recording) {
@@ -31,17 +33,21 @@ export function DictateButton({ onAudio, disabled }: { onAudio: (audio: Blob) =>
   const secs = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;
   return (
     <div className="flex flex-col items-start gap-1">
-      <button
-        type="button"
-        onClick={() => void toggle()}
-        disabled={disabled}
-        className={`rounded-full px-5 py-3 text-base font-semibold text-white disabled:opacity-50 ${
-          rec.recording ? 'animate-pulse bg-red-600' : 'bg-blue-700 hover:bg-blue-800'
-        }`}
-      >
-        {rec.recording ? `■ Stop dictation (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')})` : '🎤 Dictate prescription'}
-      </button>
-      {rec.error && <p className="text-xs text-red-700">{rec.error}</p>}
+      <Button size="lg" variant={rec.recording ? 'danger' : 'primary'} onClick={() => void toggle()} disabled={disabled} aria-pressed={rec.recording}>
+        {rec.recording ? (
+          <>
+            <Square aria-hidden className="fill-current" /> Stop dictation{' '}
+            <bdi dir="ltr" className="tabular-nums">
+              {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+            </bdi>
+          </>
+        ) : (
+          <>
+            <Mic aria-hidden /> Dictate prescription
+          </>
+        )}
+      </Button>
+      {rec.error && <p className="text-small text-emergency">{rec.error}</p>}
     </div>
   );
 }

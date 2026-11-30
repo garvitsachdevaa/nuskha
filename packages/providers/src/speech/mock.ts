@@ -39,9 +39,10 @@ export const mockTts: TextToSpeech = {
   },
 };
 
-// Visibly "translated" so mock mode is obviously working.
+// Mock mode returns the English text unchanged. A visible "[te-IN]" tag used to leak onto the
+// printout and the patient app; the UI's TranslationPending state shows untranslated text properly.
 export const mockTranslate: Translator = {
-  async translate(text, { to }) {
-    return `[${to}] ${text}`;
+  async translate(text) {
+    return text;
   },
 };

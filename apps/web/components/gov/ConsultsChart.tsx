@@ -6,10 +6,10 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 
 type Point = { date: string; count: number };
 
-const SERIES = '#0d9488';
-const GRID = '#e5e5e5';
-const INK = '#404040';
-const MUTED = '#737373';
+const SERIES = '#127a80'; // brand teal (design tokens)
+const GRID = '#eaedf0';
+const INK = '#3b4754';
+const MUTED = '#64707d';
 const H = 280;
 // The top margin is a reserved strip for the tooltip, so it never covers the line.
 const M = { top: 60, right: 44, bottom: 30, left: 36 };
@@ -68,7 +68,7 @@ export function ConsultsChart({ data, title }: { data: Point[]; title: string })
 
   return (
     <figure className="flex flex-col gap-2">
-      <figcaption className="text-base font-semibold text-neutral-900">{title}</figcaption>
+      <figcaption className="text-base font-semibold text-foreground">{title}</figcaption>
       <div ref={wrap} className="relative w-full">
         <svg
           width={width}
@@ -80,7 +80,7 @@ export function ConsultsChart({ data, title }: { data: Point[]; title: string })
           onPointerLeave={() => setActive(null)}
           onKeyDown={onKey}
           onBlur={() => setActive(null)}
-          className="block touch-none outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+          className="block touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {ticks.map((t) => (
             <g key={t}>
@@ -121,33 +121,33 @@ export function ConsultsChart({ data, title }: { data: Point[]; title: string })
         {a && (
           <div
             role="status"
-            className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm shadow-md"
+            className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-lg border border-border bg-card px-3 py-1.5 text-sm shadow-md"
             style={{ left: tipLeft }}
           >
             <div className="flex items-center gap-2">
               <span aria-hidden className="inline-block h-0.5 w-3" style={{ background: SERIES }} />
-              <span className="text-base font-bold text-neutral-900">{a.count}</span>
-              <span className="text-neutral-500">consults</span>
+              <span className="text-base font-bold text-foreground">{a.count}</span>
+              <span className="text-muted-foreground">consults</span>
             </div>
-            <div className="text-xs text-neutral-500">{dayLabel(a.date)}</div>
+            <div className="text-xs text-muted-foreground">{dayLabel(a.date)}</div>
           </div>
         )}
       </div>
       <details className="text-sm">
-        <summary className="cursor-pointer text-neutral-600">Show as table</summary>
+        <summary className="cursor-pointer text-secondary-foreground">Show as table</summary>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full max-w-sm text-left">
-            <thead className="text-xs uppercase text-neutral-500">
+          <table className="w-full max-w-sm text-start">
+            <thead className="text-xs uppercase text-muted-foreground">
               <tr>
-                <th className="py-1 pr-4">Date</th>
-                <th className="py-1 text-right">Consults</th>
+                <th className="py-1 pe-4">Date</th>
+                <th className="py-1 text-end">Consults</th>
               </tr>
             </thead>
             <tbody>
               {data.map((d) => (
-                <tr key={d.date} className="border-t border-neutral-100">
-                  <td className="py-1 pr-4">{dayLabel(d.date)}</td>
-                  <td className="py-1 text-right">{d.count}</td>
+                <tr key={d.date} className="border-t border-border">
+                  <td className="py-1 pe-4">{dayLabel(d.date)}</td>
+                  <td className="py-1 text-end">{d.count}</td>
                 </tr>
               ))}
             </tbody>

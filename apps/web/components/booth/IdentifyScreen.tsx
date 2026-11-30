@@ -1,257 +1,241 @@
 'use client';
+// Patient details: phone → name → age → sex (required, pictograms) → for whom → summary (R6 read-back).
+// Phone and age can also be spoken (digits parsed server-side) and are shown for confirmation (R6).
+// Back walks through the sub-steps. Name is typed by the helper (voice name entry is a later phase).
 import { useState } from 'react';
+import { Check, Pencil, User, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Female, Male, OtherSex } from '@/components/shared/pictograms';
+import { Bdi } from '@/components/shared/text';
 import { postIdentify, postVoiceDigits } from './api';
-import { useBoothText } from './i18n-context';
-import { usePushToTalk } from './usePushToTalk';
-import { BigButton, BilingualPrompt } from './ui';
+import { useBoothI18n } from './i18n-context';
+import { useBack, useSpeakOnce } from './kiosk/KioskContext';
+import { ChoiceTile, Keypad, OperatorError, Prompt } from './kiosk/parts';
+import { VoiceOrb } from './kiosk/VoiceOrb';
 
-type Step = 'phone' | 'name' | 'age' | 'forWhom' | 'confirm';
+type Step = 'phone' | 'name' | 'age' | 'sex' | 'forWhom' | 'confirm';
+const ORDER: Step[] = ['phone', 'name', 'age', 'sex', 'forWhom', 'confirm'];
+type Sex = 'MALE' | 'FEMALE' | 'OTHER';
 
-export function IdentifyScreen({
-  sessionId,
-  onDone,
-}: {
-  sessionId: string;
-  onDone: () => void;
-}) {
+export function IdentifyScreen({ sessionId, onDone }: { sessionId: string; onDone: () => void }) {
+  const { t } = useBoothI18n();
   const [step, setStep] = useState<Step>('phone');
+  const [returnToSummary, setReturnToSummary] = useState(false);
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
-  const [sex, setSex] = useState<'MALE' | 'FEMALE' | 'OTHER' | null>(null);
-  const [forWhom, setForWhom] = useState<'SELF' | 'FAMILY'>('SELF');
+  const [sex, setSex] = useState<Sex | null>(null);
+  const [forWhom, setForWhom] = useState<'SELF' | 'FAMILY' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [choices, setChoices] = useState<{ id: string; name: string; age: number }[] | null>(null);
+  const [heard, setHeard] = useState<string | null>(null);
 
-  const phonePrompt = useBoothText('booth.identify.phonePrompt');
-  const namePrompt = useBoothText('booth.identify.namePrompt');
-  const agePrompt = useBoothText('booth.identify.agePrompt');
-  const forWhomPrompt = useBoothText('booth.identify.forWhomPrompt');
-  const forSelf = useBoothText('booth.identify.forSelf');
-  const forFamily = useBoothText('booth.identify.forFamily');
-  const readback = useBoothText('booth.identify.readback', { value: `${name}, ${age}` });
-  const tapYes = useBoothText('booth.tapYes');
-  const tapNo = useBoothText('booth.tapNo');
+  const prompts: Record<Step, [string, string]> = {
+    phone: [t('booth.identify.phonePrompt'), "Patient's phone number"],
+    name: [t('booth.identify.namePrompt'), "Patient's name (helper types)"],
+    age: [t('booth.identify.agePrompt'), 'Age in years'],
+    sex: [t('booth.identify.sexPrompt'), 'Sex (required)'],
+    forWhom: [t('booth.identify.forWhomPrompt'), 'Visiting for self or a family member?'],
+    confirm: [t('booth.identify.summaryTitle'), 'Read the details back to the patient'],
+  };
+  const [prompt, english] = choices ? [t('booth.identify.pickPatient'), 'Several patients use this phone: pick one'] : prompts[step];
+  useSpeakOnce(prompt);
 
-  // Voice digits for phone/age — patient speaks, Sarvam STT, digit parsed, field filled.
-  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
-  const ptt = usePushToTalk({
-    onAudio: async (blob) => {
-      setBusy(true);
-      setVoiceTranscript(null);
-      const r = await postVoiceDigits(sessionId, blob);
-      setBusy(false);
-      if (!r.ok) {
-        setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-        return;
-      }
-      setVoiceTranscript(r.data.transcript);
-      if (!r.data.digits) {
-        setError(`Could not understand digits — heard: "${r.data.transcript.slice(0, 60)}"`);
-        return;
-      }
-      if (step === 'phone') {
-        setPhone(r.data.digits.slice(0, 10));
-      } else if (step === 'age') {
-        setAge(r.data.digits.slice(0, 3));
-      }
-    },
-  });
+  const go = (s: Step) => {
+    setError(null);
+    setHeard(null);
+    if (returnToSummary && s !== 'confirm') {
+      setStep('confirm');
+      setReturnToSummary(false);
+      return;
+    }
+    setStep(s);
+  };
+  const idx = ORDER.indexOf(step);
+  useBack(choices ? () => setChoices(null) : idx > 0 ? () => setStep(ORDER[idx - 1]!) : null);
 
-  function keyTap(d: string) {
-    if (step === 'phone' && phone.length < 10) setPhone(phone + d);
-    if (step === 'age' && age.length < 3) setAge(age + d);
-  }
-  function backspace() {
-    if (step === 'phone') setPhone(phone.slice(0, -1));
-    if (step === 'age') setAge(age.slice(0, -1));
+  const err = (r: { ok: false } & ({ keyNotSet: { key: string } } | { error: string })) =>
+    setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
+
+  async function voiceDigits(blob: Blob) {
+    setBusy(true);
+    setError(null);
+    setHeard(null);
+    const r = await postVoiceDigits(sessionId, blob);
+    setBusy(false);
+    if (!r.ok) return err(r);
+    setHeard(r.data.transcript);
+    if (!r.data.digits) return setError(t('booth.identify.digitsNotHeard'));
+    if (step === 'phone') setPhone(r.data.digits.slice(0, 10));
+    else if (step === 'age') setAge(r.data.digits.slice(0, 3));
   }
 
   async function submitPhone() {
-    if (phone.length < 6) {
-      setError('Phone number is too short');
-      return;
-    }
+    if (phone.length < 10) return setError(t('booth.identify.phoneTooShort'));
     setBusy(true);
     setError(null);
     const r = await postIdentify(sessionId, { phone });
     setBusy(false);
-    if (!r.ok) {
-      setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-      return;
-    }
-    if ('choices' in r.data) {
-      setChoices(r.data.choices);
-      return;
-    }
-    if ('patientId' in r.data) {
-      onDone();
-      return;
-    }
-    setStep('name');
+    if (!r.ok) return err(r);
+    if ('choices' in r.data) return setChoices(r.data.choices);
+    if ('patientId' in r.data) return onDone();
+    go('name');
   }
 
   async function pickExisting(patientId: string) {
     setBusy(true);
-    const r = await postIdentify(sessionId, { phone, patientId, forWhom });
+    const r = await postIdentify(sessionId, { phone, patientId, forWhom: forWhom ?? 'SELF' });
     setBusy(false);
-    if (!r.ok) {
-      setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-      return;
-    }
+    if (!r.ok) return err(r);
     onDone();
   }
 
   async function submitAll() {
+    if (!sex) return setStep('sex');
     setBusy(true);
     setError(null);
     const parsedAge = Number(age);
     const r = await postIdentify(sessionId, {
       phone,
-      name,
+      name: name.trim(),
       age: Number.isFinite(parsedAge) ? parsedAge : undefined,
-      sex: sex ?? undefined,
-      forWhom,
+      sex,
+      forWhom: forWhom ?? 'SELF',
       confirmed: true,
     });
     setBusy(false);
-    if (!r.ok) {
-      setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
-      return;
-    }
+    if (!r.ok) return err(r);
     if ('patientId' in r.data) onDone();
   }
 
+  const sexLabel = (s: Sex) => t(`booth.identify.${s === 'MALE' ? 'male' : s === 'FEMALE' ? 'female' : 'other'}`);
+
+  let content: React.ReactNode;
   if (choices) {
-    return (
-      <main className="mx-auto flex min-h-[80vh] w-full max-w-3xl flex-col items-center gap-8 p-8">
-        <BilingualPrompt primary={namePrompt} english="Multiple patients on this phone — pick one" />
-        <div className="grid w-full gap-4">
-          {choices.map((c) => (
-            <BigButton key={c.id} onClick={() => pickExisting(c.id)} variant="ghost" disabled={busy}>
-              {c.name} · {c.age}
-            </BigButton>
-          ))}
-        </div>
-        {error ? <p className="text-lg text-red-600">{error}</p> : null}
-      </main>
+    content = (
+      <div className="grid w-full max-w-3xl gap-3">
+        {choices.map((c) => (
+          <Button key={c.id} size="kiosk" variant="secondary" onClick={() => void pickExisting(c.id)} disabled={busy}>
+            <span lang="en">{c.name}</span> · <Bdi>{c.age}</Bdi>
+          </Button>
+        ))}
+      </div>
     );
-  }
-
-  if (step === 'phone') {
-    return (
-      <main className="mx-auto flex min-h-[80vh] w-full max-w-md flex-col items-center gap-6 p-8">
-        <BilingualPrompt primary={phonePrompt} english="Patient's phone number" />
-        <div className="w-full rounded-2xl border border-neutral-200 bg-white px-8 py-6 text-center font-mono text-5xl tracking-widest">
-          {phone || '—'}
-        </div>
-        <button
-          type="button"
-          onClick={ptt.toggle}
-          disabled={busy || ptt.status === 'starting' || ptt.status === 'stopping'}
-          className={`w-full rounded-2xl px-6 py-4 text-xl font-semibold shadow focus:outline-none focus:ring-4 disabled:opacity-50 ${
-            ptt.status === 'recording'
-              ? 'bg-red-600 text-white animate-pulse ring-red-300'
-              : 'bg-blue-600 text-white hover:bg-blue-700 ring-blue-300'
-          }`}
-        >
-          {ptt.status === 'recording' ? '⏹ Stop and submit digits' : '🎤 Speak the number'}
-        </button>
-        {voiceTranscript ? (
-          <p className="text-sm text-neutral-500">Heard: "{voiceTranscript}"</p>
-        ) : null}
-        <div className="grid w-full grid-cols-3 gap-3">
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-            <BigButton key={d} onClick={() => keyTap(d)} variant="ghost">
-              {d}
-            </BigButton>
-          ))}
-          <BigButton onClick={backspace} variant="ghost">⌫</BigButton>
-          <BigButton onClick={() => keyTap('0')} variant="ghost">0</BigButton>
-          <BigButton onClick={submitPhone} variant="primary" disabled={busy || phone.length < 6}>
-            ✓
-          </BigButton>
-        </div>
-        {error ? <p className="text-lg text-red-600">{error}</p> : null}
-      </main>
+  } else if (step === 'phone' || step === 'age') {
+    const value = step === 'phone' ? phone : age;
+    const set = step === 'phone' ? setPhone : setAge;
+    const max = step === 'phone' ? 10 : 3;
+    content = (
+      <div className="flex w-full flex-col items-center gap-5">
+        <output dir="ltr" className="flex h-20 w-full max-w-md items-center justify-center rounded-xl border-2 border-input bg-card text-display font-semibold tabular-nums tracking-wider">
+          {value || <span className="text-ink-300">—</span>}
+        </output>
+        <VoiceOrb onAudio={(b) => void voiceDigits(b)} busy={busy} size="md" />
+        {heard && (
+          <p lang="en" dir="ltr" className="text-small text-secondary-foreground">
+            Heard: &ldquo;{heard.slice(0, 80)}&rdquo;
+          </p>
+        )}
+        <Keypad
+          onDigit={(d) => value.length < max && set(value + d)}
+          onBackspace={() => set(value.slice(0, -1))}
+          onConfirm={step === 'phone' ? () => void submitPhone() : () => go('sex')}
+          confirmDisabled={busy || (step === 'phone' ? phone.length < 10 : !age || Number(age) > 120)}
+        />
+      </div>
     );
-  }
-
-  if (step === 'name') {
-    return (
-      <main className="mx-auto flex min-h-[80vh] w-full max-w-lg flex-col items-center gap-8 p-8">
-        <BilingualPrompt primary={namePrompt} english="Patient's name" />
+  } else if (step === 'name') {
+    content = (
+      <div className="flex w-full max-w-2xl flex-col items-center gap-4">
         <input
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="w-full rounded-2xl border border-neutral-300 px-6 py-5 text-3xl"
+          onKeyDown={(e) => e.key === 'Enter' && name.trim() && go('age')}
+          aria-label="Patient name"
+          className="h-20 w-full rounded-xl border-2 border-input bg-card px-6 text-h1 font-semibold"
         />
-        <BigButton onClick={() => setStep('age')} disabled={!name.trim()} variant="primary">
-          →
-        </BigButton>
-      </main>
+        <p className="text-body text-secondary-foreground">{t('booth.identify.nameHint')}</p>
+        <Button size="kiosk" className="w-full max-w-md" onClick={() => go('age')} disabled={!name.trim()}>
+          <Check aria-hidden strokeWidth={3} />
+          {t('booth.confirm.yes')}
+        </Button>
+      </div>
     );
-  }
-
-  if (step === 'age') {
-    return (
-      <main className="mx-auto flex min-h-[80vh] w-full max-w-md flex-col items-center gap-8 p-8">
-        <BilingualPrompt primary={agePrompt} english="Age (years)" />
-        <div className="w-full rounded-2xl border border-neutral-200 bg-white px-8 py-6 text-center font-mono text-5xl tracking-widest">
-          {age || '—'}
-        </div>
-        <div className="grid w-full grid-cols-3 gap-3">
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-            <BigButton key={d} onClick={() => keyTap(d)} variant="ghost">{d}</BigButton>
-          ))}
-          <BigButton onClick={backspace} variant="ghost">⌫</BigButton>
-          <BigButton onClick={() => keyTap('0')} variant="ghost">0</BigButton>
-          <BigButton onClick={() => setStep('forWhom')} variant="primary" disabled={!age}>→</BigButton>
-        </div>
-      </main>
+  } else if (step === 'sex') {
+    content = (
+      <div className="grid w-full max-w-4xl grid-cols-3 gap-4">
+        {(
+          [
+            ['MALE', Male, 'Man'],
+            ['FEMALE', Female, 'Woman'],
+            ['OTHER', OtherSex, 'Other'],
+          ] as const
+        ).map(([s, Icon, en]) => (
+          <ChoiceTile
+            key={s}
+            selected={sex === s}
+            onClick={() => {
+              setSex(s);
+              go('forWhom');
+            }}
+            icon={<Icon title={en} size={72} />}
+            label={sexLabel(s)}
+            english={en}
+          />
+        ))}
+      </div>
     );
-  }
-
-  if (step === 'forWhom') {
-    return (
-      <main className="mx-auto flex min-h-[80vh] w-full max-w-3xl flex-col items-center gap-8 p-8">
-        <BilingualPrompt primary={forWhomPrompt} english="For whom?" />
-        <div className="grid w-full grid-cols-2 gap-6">
-          <BigButton onClick={() => { setForWhom('SELF'); setStep('confirm'); }} variant="primary">
-            {forSelf}
-          </BigButton>
-          <BigButton onClick={() => { setForWhom('FAMILY'); setStep('confirm'); }} variant="primary">
-            {forFamily}
-          </BigButton>
-        </div>
-        <div className="grid w-full grid-cols-3 gap-3">
-          {(['MALE', 'FEMALE', 'OTHER'] as const).map((s) => (
-            <BigButton key={s} onClick={() => setSex(s)} variant={sex === s ? 'primary' : 'ghost'}>
-              {s[0] + s.slice(1).toLowerCase()}
-            </BigButton>
+  } else if (step === 'forWhom') {
+    content = (
+      <div className="grid w-full max-w-3xl grid-cols-2 gap-4">
+        <ChoiceTile selected={forWhom === 'SELF'} onClick={() => { setForWhom('SELF'); go('confirm'); }} icon={<User className="size-16" aria-hidden />} label={t('booth.identify.forSelf')} english="For me" />
+        <ChoiceTile selected={forWhom === 'FAMILY'} onClick={() => { setForWhom('FAMILY'); go('confirm'); }} icon={<Users className="size-16" aria-hidden />} label={t('booth.identify.forFamily')} english="For a family member" />
+      </div>
+    );
+  } else {
+    const rows: [string, React.ReactNode, Step][] = [
+      [t('booth.identify.phone'), <Bdi key="p">{phone}</Bdi>, 'phone'],
+      [t('booth.identify.name'), <span key="n" lang="en">{name}</span>, 'name'],
+      [t('booth.identify.age'), <Bdi key="a">{age}</Bdi>, 'age'],
+      [t('booth.identify.sex'), sex ? sexLabel(sex) : '—', 'sex'],
+      [t('booth.identify.forWhom'), forWhom === 'FAMILY' ? t('booth.identify.forFamily') : t('booth.identify.forSelf'), 'forWhom'],
+    ];
+    content = (
+      <div className="flex w-full max-w-3xl flex-col gap-4">
+        <dl className="divide-y divide-border rounded-xl border border-border bg-card">
+          {rows.map(([label, value, s]) => (
+            <div key={s} className="flex items-center gap-4 px-5 py-3">
+              <dt className="w-40 shrink-0 text-body text-secondary-foreground">{label}</dt>
+              <dd className="flex-1 text-h3 font-semibold">{value}</dd>
+              <Button
+                variant="ghost"
+                size="lg"
+                onClick={() => {
+                  setReturnToSummary(true);
+                  setStep(s);
+                }}
+              >
+                <Pencil aria-hidden />
+                {t('booth.identify.change')}
+              </Button>
+            </div>
           ))}
-        </div>
-      </main>
+        </dl>
+        <Button size="kiosk" onClick={() => void submitAll()} loading={busy}>
+          <Check aria-hidden strokeWidth={3} />
+          {t('booth.identify.confirm')}
+        </Button>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-[80vh] w-full max-w-2xl flex-col items-center gap-8 p-8">
-      <BilingualPrompt
-        primary={readback}
-        english={`${name} · ${age} · ${sex ?? 'OTHER'} · ${forWhom} · ${phone}`}
-      />
-      <div className="grid w-full grid-cols-2 gap-6">
-        <BigButton onClick={submitAll} variant="yes" disabled={busy}>
-          {tapYes}
-        </BigButton>
-        <BigButton onClick={() => setStep('name')} variant="no" disabled={busy}>
-          {tapNo}
-        </BigButton>
-      </div>
-      {error ? <p className="text-lg text-red-600">{error}</p> : null}
-    </main>
+    <div className="flex w-full flex-col items-center gap-6">
+      <Prompt text={prompt} english={english} />
+      {content}
+      {error && <OperatorError>{error}</OperatorError>}
+    </div>
   );
 }

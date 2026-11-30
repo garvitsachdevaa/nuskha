@@ -1,10 +1,19 @@
 'use client';
+// Cross-questioning rail (A3) inside the case workspace: Ask AI (answers only from case records, with
+// numbered citations, else "Not available"; R8) and Ask patient (live via the booth). In-page, never an
+// overlay; stays mounted so patient answers arrive in realtime.
 import { useCallback, useEffect, useState } from 'react';
-import { LANGS, LANG_NAMES, ROOMS, type LangCode } from '@nuskha/contracts';
+import { Check, Clock, MessageCircle, Mic, Phone, Send, Sparkles, Square } from 'lucide-react';
+import { LANGS, ROOMS, type LangCode } from '@nuskha/contracts';
+import { langMeta } from '@nuskha/i18n/lang-meta';
 import { KeyNotSet } from '@/components/KeyNotSet';
-import { Notice } from './Notice';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
 import { useRealtime } from '@/components/useRealtime';
 import { fetchJson, type FetchJsonResult } from '@/lib/fetchJson';
+import { CitationChip } from './CitationChip';
+import { Notice } from './Notice';
 import type { Citation, KeyNotice, QaItem } from './types';
 import { getJson, sendJson } from './api';
 import { useRecorder } from './useRecorder';
@@ -24,33 +33,24 @@ function initialLang(): LangCode {
   return 'en-IN';
 }
 
-/**
- * Cross-questioning panel (A3): Ask AI (answers only from case records, with citations; R8) and
- * Ask patient (live via the booth). Stays mounted while hidden so patient answers arrive in realtime.
- */
 export function AskPanel({
   caseId,
   doctorId,
   patientLanguage,
-  open,
   tab,
   onTab,
-  onClose,
   onOpenCitation,
   onPatientAnswer,
 }: {
   caseId: string;
   doctorId: string;
   patientLanguage: string;
-  open: boolean;
   tab: AskTab;
   onTab: (t: AskTab) => void;
-  onClose: () => void;
   onOpenCitation: (c: Citation) => void;
   onPatientAnswer: () => void;
 }) {
   const [items, setItems] = useState<QaItem[]>([]);
-  // Rendered only client-side (after the case loads), so reading localStorage here is safe.
   const [lang, setLang] = useState<LangCode>(initialLang);
   const [draft, setDraft] = useState<Record<AskTab, string>>({ ai: '', patient: '' });
   const [busy, setBusy] = useState(false);
@@ -75,12 +75,9 @@ export function AskPanel({
     };
   }, [caseId]);
 
-  // Dev's booth emits patient:answer to this doctor's room when the patient replies.
   useRealtime(ROOMS.doctor(doctorId), {
     'patient:answer': (p: { qaId: string; answer: string; answerEn: string }) => {
-      setItems((prev) =>
-        prev.map((q) => (q.id === p.qaId ? { ...q, answer: p.answer, answerEn: p.answerEn, status: 'answered' } : q)),
-      );
+      setItems((prev) => prev.map((q) => (q.id === p.qaId ? { ...q, answer: p.answer, answerEn: p.answerEn, status: 'answered' } : q)));
       onPatientAnswer();
       void load();
     },
@@ -104,7 +101,6 @@ export function AskPanel({
       return;
     }
     if ('keyNotSet' in r) {
-      // A spoken question without a speech key, or Ask-AI without an LLM/translation key.
       if (r.keyNotSet.feature === 'Speech recognition') setSpeechKeyMissing(r.keyNotSet);
       else if (which === 'ai') setAiKeyMissing(r.keyNotSet);
       else setNotices([r.keyNotSet]);
@@ -144,99 +140,89 @@ export function AskPanel({
   const shown = items.filter((q) => (tab === 'ai' ? q.kind === 'AI' : q.kind === 'PATIENT'));
 
   return (
-    <aside
-      aria-hidden={!open}
-      className={`fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l bg-white shadow-2xl transition-transform ${
-        open ? 'translate-x-0' : 'pointer-events-none translate-x-full'
-      }`}
-    >
-      <div className="flex items-center justify-between border-b px-4 py-2">
-        <div className="flex gap-1" role="tablist">
-          {(['ai', 'patient'] as const).map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => onTab(t)}
-              className={`rounded px-3 py-1 text-sm font-semibold ${tab === t ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
-            >
-              {t === 'ai' ? 'Ask AI' : 'Ask patient'}
-            </button>
-          ))}
-        </div>
-        <button aria-label="Close" onClick={onClose} className="text-gray-500 hover:text-gray-900">
-          ✕
-        </button>
-      </div>
+    <section aria-label="Ask" className="flex min-h-0 flex-1 flex-col">
+      <Tabs value={tab} onValueChange={(v) => onTab(v as AskTab)}>
+        <TabsList className="w-full px-3">
+          <TabsTrigger value="ai">
+            <Sparkles aria-hidden /> Ask AI
+          </TabsTrigger>
+          <TabsTrigger value="patient">
+            <MessageCircle aria-hidden /> Ask patient
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
-      <p className="border-b bg-gray-50 px-4 py-2 text-xs text-gray-600">
+      <p className="border-b border-border bg-muted px-3 py-2 text-small text-secondary-foreground">
         {tab === 'ai'
-          ? 'Answers come only from this case’s records, with sources. If it isn’t recorded, you’ll see “Not in records”.'
-          : `Your question is translated to ${LANG_NAMES[patientLanguage as LangCode] ?? patientLanguage} and played at the booth.`}
+          ? 'Answers use only this case’s records, with sources. If it is not recorded you will see “Not available”.'
+          : `Your question is translated into ${langMeta(patientLanguage).englishName} and played at the booth.`}
       </p>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        {shown.length === 0 && <p className="text-sm text-gray-400">No questions yet.</p>}
+      <div className="flex min-h-48 flex-1 flex-col gap-3 overflow-y-auto p-3" aria-live="polite">
+        {shown.length === 0 && <p className="text-small text-muted-foreground">No questions yet.</p>}
         {shown.map((q) => (
-          <div key={q.id} className="space-y-1">
-            <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-blue-600 px-3 py-2 text-sm text-white">{q.question}</p>
+          <div key={q.id} className="flex flex-col gap-1">
+            <p className="ms-auto w-fit max-w-[85%] rounded-lg rounded-ee-sm bg-primary px-3 py-2 text-small text-primary-foreground">{q.question}</p>
             {q.kind === 'AI' ? (
               q.available ? (
-                <div className="max-w-[90%] rounded-lg bg-gray-100 px-3 py-2 text-sm">
+                <div className="max-w-[92%] rounded-lg rounded-es-sm border border-border border-s-[3px] border-s-ai bg-card px-3 py-2 text-small">
+                  <p className="mb-1 inline-flex items-center gap-1 text-caption font-semibold text-ai">
+                    <Sparkles aria-hidden className="size-3" /> AI answer from case records
+                  </p>
                   <p>{q.answer}</p>
-                  {q.answer !== q.answerEn && q.answerEn && <p className="mt-1 text-xs text-gray-500">EN: {q.answerEn}</p>}
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {q.citations.map((c) => (
-                      <button
-                        key={c.ref}
-                        onClick={() => onOpenCitation(c)}
-                        className="rounded-full border border-blue-200 bg-white px-2 py-0.5 text-xs text-blue-800 hover:bg-blue-50"
-                      >
-                        {c.label}
-                      </button>
+                  {q.answer !== q.answerEn && q.answerEn && <p className="mt-1 text-caption text-muted-foreground">EN: {q.answerEn}</p>}
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {q.citations.map((c, i) => (
+                      <CitationChip key={`${c.ref}-${i}`} citation={c} n={i + 1} onOpen={onOpenCitation} />
                     ))}
                   </div>
                 </div>
               ) : (
-                <div className="max-w-[90%] rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm">
-                  <p className="font-medium text-gray-700">Not in records.</p>
-                  <button onClick={() => askPatientInstead(q)} className="mt-1 text-sm font-semibold text-blue-700 hover:underline">
+                <div className="max-w-[92%] rounded-lg border border-dashed border-ink-400 px-3 py-2 text-small">
+                  <p className="font-semibold">Not available</p>
+                  <p className="text-secondary-foreground">Not found in this case&apos;s records.</p>
+                  <Button variant="link" size="sm" className="h-auto min-h-0 px-0" onClick={() => askPatientInstead(q)}>
                     Ask the patient?
-                  </button>
+                  </Button>
                 </div>
               )
             ) : q.status === 'answered' ? (
-              <div className="max-w-[90%] rounded-lg bg-green-50 px-3 py-2 text-sm">
-                <p lang={patientLanguage}>{q.answer ?? q.answerEn}</p>
-                {q.answerEn && q.answer !== q.answerEn && <p className="mt-1 text-xs text-gray-600">EN: {q.answerEn}</p>}
-                <p className="mt-1 text-xs text-green-700">✓ answered by the patient</p>
+              <div className="max-w-[92%] rounded-lg bg-success-bg px-3 py-2 text-small">
+                <p lang={patientLanguage.split('-')[0]}>{q.answer ?? q.answerEn}</p>
+                {q.answerEn && q.answer !== q.answerEn && <p className="mt-1 text-caption text-secondary-foreground">EN: {q.answerEn}</p>}
+                <p className="mt-1 inline-flex items-center gap-1 text-caption text-success">
+                  <Check aria-hidden className="size-3" /> Answered by the patient
+                </p>
               </div>
             ) : q.status === 'sent' ? (
-              <p className="text-xs text-gray-500">⏳ Sent to the booth, waiting for the answer…</p>
+              <p className="inline-flex items-center gap-1 text-caption text-muted-foreground">
+                <Clock aria-hidden className="size-3" /> Sent to the booth, waiting for the answer…
+              </p>
             ) : (
-              <p className="text-xs text-amber-700">📞 Patient has left the booth: the question goes to them by phone call.</p>
+              <p className="inline-flex items-center gap-1 text-caption text-priority">
+                <Phone aria-hidden className="size-3" /> Patient has left the booth: the question goes to them by phone call.
+              </p>
             )}
           </div>
         ))}
       </div>
 
-      <div className="space-y-2 border-t p-3">
+      <div className="flex flex-col gap-2 border-t border-border p-3">
         {tab === 'ai' && aiKeyMissing && <KeyNotSet keyName={aiKeyMissing.key} feature="Ask AI" />}
         {speechKeyMissing && <KeyNotSet keyName={speechKeyMissing.key} feature="Spoken questions (type instead)" />}
-        {tab === 'patient' &&
-          notices.map((n) => <Notice key={`${n.key}-${n.feature}`} notice={n} suffix=": sent as text only" />)}
-        {rec.error && <p className="text-xs text-red-700">{rec.error}</p>}
-        {error && <p className="text-xs text-red-700">{error}</p>}
-        <div className="flex items-center gap-2 text-xs text-gray-600">
+        {tab === 'patient' && notices.map((n) => <Notice key={`${n.key}-${n.feature}`} notice={n} suffix=": sent as text only" />)}
+        {rec.error && <p className="text-small text-emergency">{rec.error}</p>}
+        {error && <p className="text-small text-emergency">{error}</p>}
+        <label className="flex items-center gap-2 text-small text-secondary-foreground">
           I&apos;m asking in
-          <select value={lang} onChange={(e) => chooseLang(e.target.value as LangCode)} className="rounded border px-1 py-0.5">
+          <select value={lang} onChange={(e) => chooseLang(e.target.value as LangCode)} className="h-8 rounded-md border border-input bg-card px-2 text-small">
             {LANGS.map((l) => (
               <option key={l} value={l}>
-                {LANG_NAMES[l]}
+                {langMeta(l).englishName}
               </option>
             ))}
           </select>
-        </div>
+        </label>
         <form
           className="flex gap-2"
           onSubmit={(e) => {
@@ -244,30 +230,31 @@ export function AskPanel({
             void send(tab, draft[tab]);
           }}
         >
-          <input
+          <Input
             value={draft[tab]}
             onChange={(e) => setDraft((d) => ({ ...d, [tab]: e.target.value }))}
             placeholder={tab === 'ai' ? 'e.g. Any allergies recorded?' : 'e.g. Does the pain spread to your arm?'}
-            className="flex-1 rounded border px-3 py-2 text-sm"
             disabled={busy || rec.recording}
             maxLength={1000}
+            aria-label={tab === 'ai' ? 'Question for the AI' : 'Question for the patient'}
           />
           {rec.supported && (
-            <button
+            <Button
               type="button"
+              variant={rec.recording ? 'danger' : 'secondary'}
+              size="icon"
               onClick={() => void toggleRecord(tab)}
               disabled={busy}
-              title={rec.recording ? 'Stop and send' : 'Speak your question'}
-              className={`rounded px-3 text-sm ${rec.recording ? 'animate-pulse bg-red-600 text-white' : 'border'}`}
+              aria-label={rec.recording ? 'Stop and send' : 'Speak your question'}
             >
-              {rec.recording ? '■' : '🎤'}
-            </button>
+              {rec.recording ? <Square aria-hidden className="fill-current" /> : <Mic aria-hidden />}
+            </Button>
           )}
-          <button type="submit" disabled={busy || !draft[tab].trim()} className="rounded bg-blue-700 px-3 text-sm font-semibold text-white disabled:opacity-50">
-            {busy ? '…' : 'Send'}
-          </button>
+          <Button type="submit" size="icon" disabled={!draft[tab].trim()} loading={busy} aria-label="Send">
+            {!busy && <Send aria-hidden />}
+          </Button>
         </form>
       </div>
-    </aside>
+    </section>
   );
 }
