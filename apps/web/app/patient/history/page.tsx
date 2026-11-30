@@ -23,7 +23,7 @@ export default async function PatientHistoryPage() {
   const { patientId, lang, t } = await patientPage();
   const { visits, reports } = await patientHistory(patientId);
   await audit({ kind: 'patient', patientId }, 'READ', 'PatientHistory', patientId);
-  const base = (process.env.APP_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const base = process.env.APP_BASE_URL?.trim().replace(/\/+$/, '') || 'http://localhost:3000';
   const english = lang.startsWith('en');
 
   // R4/R7: reads the latest signed visit, danger signs included.

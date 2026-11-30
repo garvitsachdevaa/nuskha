@@ -7,7 +7,7 @@ const MAX_BODY = 64 * 1024;
 
 export function startRealtime() {
   const port = Number(process.env.REALTIME_PORT ?? 4001);
-  const origins = [process.env.APP_BASE_URL || 'http://localhost:3000', 'http://localhost:3000'];
+  const origins = [process.env.APP_BASE_URL?.trim().replace(/\/+$/, '') || 'http://localhost:3000', 'http://localhost:3000'];
 
   const httpServer = createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/health') {
