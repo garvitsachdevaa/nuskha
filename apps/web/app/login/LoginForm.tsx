@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/contro
 import { DemoDrawer } from '@/components/shared/DemoDrawer';
 import { Callout } from '@/components/shared/status';
 import { fetchJson } from '@/lib/fetchJson';
+import { nextFor } from './next-for';
 
 type LoginOk = { ok: true; home: string };
 type Choices = { choices: { id: string; name: string; age: number }[] };
@@ -34,6 +35,7 @@ const DEMO_STAFF = [
 function safeNext(next: string | null): string | null {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
 }
+
 
 export function LoginForm() {
   const router = useRouter();
@@ -68,7 +70,7 @@ export function LoginForm() {
   }, [resendIn]);
 
   function done(home: string) {
-    router.push(next ?? home);
+    router.push(nextFor(next, home));
     router.refresh();
   }
 

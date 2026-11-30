@@ -2,6 +2,15 @@
 export { planNextQuestion } from './question-planner';
 export type { PlanInput } from './question-planner';
 export { runIntake } from './intake';
+export {
+  runStructuredIntake,
+  sanitiseFollowUps,
+  cleanPoints,
+  StructuredIntakeOut,
+  STRUCTURED_INTAKE_OPENING_EN,
+  type StructuredIntake,
+  type StructuredIntakeInput,
+} from './structured-intake';
 export { runConsiderations, runConsiderationsWithRationale, ConsiderationsOut } from './considerations';
 export { parseAnswer, AnswerOut } from './answer-parser';
 export type { AnswerParseInput } from './answer-parser';

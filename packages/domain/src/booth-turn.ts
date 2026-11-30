@@ -4,6 +4,7 @@ import { providers } from '@nuskha/providers';
 import {
   evaluateRedFlags,
   categoriesFor,
+  categoriesMentionedIn,
   specialtyFor,
   type Flag,
   type HistoryLite,
@@ -11,18 +12,19 @@ import {
 } from '@nuskha/clinical';
 import {
   parseAnswer,
-  planNextQuestion,
   runConsiderationsWithRationale,
-  runIntake,
   runRedflagAgent,
+  runStructuredIntake,
+  STRUCTURED_INTAKE_OPENING_EN,
 } from '@nuskha/agents';
 import { assignCase } from './routing';
 import { assertTransition, type State } from './session-machine';
 import { readContext, type BoothContext } from './booth-context';
 
-const STT_CONFIDENCE_THRESHOLD = Number(process.env.STT_CONFIDENCE_THRESHOLD ?? '0.7');
-const MAX_QUESTIONS = Number(process.env.MAX_QUESTIONS ?? '8');
-const HISTORY_SKIP_MONTHS = Number(process.env.HISTORY_SKIP_MONTHS ?? '12');
+/** Most follow-up questions after the patient's one-go story. Usually the agent asks fewer. */
+const MAX_FOLLOWUPS = Math.max(0, Number(process.env.INTAKE_MAX_FOLLOWUPS ?? '3'));
+/** How many times the patient may correct the points before the booth moves on. */
+const MAX_CORRECTIONS = 3;
 
 export type SaveFile = (buf: Buffer, ext: string, folder?: string) => Promise<string>;
 
@@ -256,90 +258,112 @@ export async function enterEmergency(opts: {
   return { replyText, replyAudioUrl, caseId };
 }
 
-function needsReadBack(field: 'name' | 'age' | 'duration' | 'answer' | 'correction' | 'phone', value: string | number): BoothContext['readBack'] {
-  return {
-    field,
-    valueEn: String(value),
-    textEn: `You said ${value}. Is that right?`,
-  };
+type PendingQuestion = NonNullable<BoothContext['pendingQuestion']>;
+
+const CORRECTION_QUESTION_EN = 'What should I change? Please tell me what is wrong, and the correct details.';
+const POINTS_INTRO_EN = 'Please check these points about your health.';
+const POINTS_ASK_EN = 'Is everything correct? If something is wrong, press Change.';
+const DISPUTED_REPLY_EN =
+  'Thank you. The doctor will also listen to your own words. The helper will now check your blood pressure and temperature.';
+
+function patientCtxOf(session: { patient: { sex: string; age: number } | null }) {
+  return session.patient
+    ? { sex: session.patient.sex as 'MALE' | 'FEMALE' | 'OTHER', age: session.patient.age }
+    : undefined;
 }
 
-async function applyPendingQuestionAnswer(args: {
-  session: { state: State };
-  ctx: BoothContext;
-  patientTextEn: string;
-}): Promise<{ ctxNext: BoothContext; log: string }> {
-  const q = args.ctx.pendingQuestion;
-  if (!q) return { ctxNext: args.ctx, log: '' };
-
-  const parsed = await parseAnswer({
-    question: q.textEn,
-    answerType: q.answerType as 'YES_NO' | 'NUMBER' | 'CHOICE' | 'TEXT',
+function toPending(q: PlannedQuestion): PendingQuestion {
+  return {
+    id: q.id,
+    textEn: q.textEn,
+    answerType: q.answerType,
+    ...(q.confirmOnly ? { confirmOnly: true } : {}),
+    ...(q.historyKey ? { historyKey: q.historyKey } : {}),
     ...(q.choices ? { choices: q.choices } : {}),
-    answerText: args.patientTextEn,
-  });
-
-  const ctxNext: BoothContext = {
-    ...args.ctx,
-    askedQuestionIds: Array.from(new Set([...(args.ctx.askedQuestionIds ?? []), q.id])),
-    pendingQuestion: undefined,
-  };
-
-  if (parsed.kind === 'NUMBER' && typeof parsed.value === 'number') {
-    ctxNext.readBack = needsReadBack('answer', parsed.value);
-  }
-  // Associated symptoms (YES to things like "cough?") are attached to symptomJson.associated.
-  if (parsed.kind === 'YES' && q.category && q.category !== 'GENERAL') {
-    const sym = ctxNext.symptomJson ?? { symptoms: [], associated: [], negatives: [] };
-    sym.associated = Array.from(new Set([...(sym.associated ?? []), q.id]));
-    ctxNext.symptomJson = sym;
-  }
-  if (parsed.kind === 'NO' && q.category && q.category !== 'GENERAL') {
-    const sym = ctxNext.symptomJson ?? { symptoms: [], associated: [], negatives: [] };
-    sym.negatives = Array.from(new Set([...(sym.negatives ?? []), q.id]));
-    ctxNext.symptomJson = sym;
-  }
-
-  return {
-    ctxNext,
-    log: `parsed ${q.id} => ${parsed.kind}${parsed.value !== undefined ? ` (${parsed.value})` : ''}`,
+    ...(q.category ? { category: q.category } : {}),
+    ...(q.source ? { source: q.source } : {}),
   };
 }
 
-async function askNextQuestion(args: {
-  sessionId: string;
-  ctx: BoothContext;
-  history: HistoryLite[];
-  categories: string[];
-  patient?: { sex?: 'MALE' | 'FEMALE' | 'OTHER'; age?: number };
-}): Promise<PlannedQuestion | null> {
-  // Track which questions the patient answered YES to, so chained follow-ups
-  // ("which medicine?" after "allergic to any?") only unlock after an affirmative.
-  const yesAnswers = (args.ctx.symptomJson?.associated ?? []);
-  return planNextQuestion({
-    symptomsEn: await patientHistoryText(args.sessionId),
-    categories: args.categories,
-    asked: args.ctx.askedQuestionIds,
-    history: args.history,
-    flags: args.ctx.flags,
-    maxQuestions: MAX_QUESTIONS,
-    historySkipMonths: HISTORY_SKIP_MONTHS,
-    ...(args.patient ? { patient: { ...args.patient, yesAnswers } } : { patient: { yesAnswers } }),
-  });
+/** The story plus every follow-up answer and correction, as one narrative for the final pass. */
+function narrativeOf(ctx: BoothContext): string {
+  const parts = [ctx.intake?.storyEn ?? ''];
+  for (const a of ctx.followUpAnswers ?? []) {
+    parts.push(a.id === '__correction__' ? `Correction from the patient: ${a.answerEn}` : `Asked: ${a.questionEn} Patient answered: ${a.answerEn}`);
+  }
+  return parts.filter(Boolean).join('\n');
+}
+
+/**
+ * One combined read-back of the key details (R6) as bullet points, instead of one read-back per
+ * field. Translates the points for the screen; the spoken text reads them out for non-readers.
+ */
+async function pointsReadBack(ctx: BoothContext, lang: LangCode): Promise<BoothContext> {
+  const points = ctx.intake?.points ?? [];
+  if (!ctx.intake || points.length === 0) return ctx;
+  let pointsPatient = points;
+  if (lang !== 'en-IN') {
+    try {
+      pointsPatient = await Promise.all(points.map((p) => fromEnglish(p, lang)));
+    } catch (e) {
+      console.warn('[booth-turn] translating points failed; showing English:', (e as Error).message);
+    }
+  }
+  const spoken = points.map((p, i) => `${i + 1}. ${p}.`).join(' ');
+  return {
+    ...ctx,
+    intake: { ...ctx.intake, pointsPatient },
+    readBack: { field: 'summary', valueEn: points.join('\n'), textEn: `${POINTS_INTRO_EN} ${spoken} ${POINTS_ASK_EN}` },
+  };
+}
+
+/**
+ * Close the intake: when the patient added anything after their story (follow-ups or a correction),
+ * re-extract once from the whole narrative so the doctor's record and the read-back include it.
+ */
+async function finishIntake(ctx: BoothContext, loaded: { lang: LangCode; history: HistoryLite[]; patient?: { sex?: 'MALE' | 'FEMALE' | 'OTHER'; age?: number } }): Promise<BoothContext> {
+  const next: BoothContext = { ...ctx, pendingQuestion: undefined, followUpQueue: [] };
+  const intake = next.intake;
+  if (!intake) return next;
+  if ((next.followUpAnswers ?? []).length > 0) {
+    const r = await runStructuredIntake({
+      narrativeEn: narrativeOf(next),
+      ...(loaded.patient ? { patient: loaded.patient } : {}),
+      history: loaded.history,
+      maxFollowUps: 0,
+    });
+    if (r.source === 'agent') {
+      next.symptomJson = r.symptomJson;
+      next.intake = {
+        ...intake,
+        history: r.history,
+        medicines: r.medicines,
+        allergies: r.allergies,
+        points: r.points.length ? r.points : intake.points,
+      };
+    }
+  }
+  return pointsReadBack(next, loaded.lang);
 }
 
 /**
  * One patient utterance → one AI reply. Handles STT, translation, red flags,
  * state advancement, TTS and persistence. Framework-agnostic: the route supplies
- * `saveFile`. See the guide D4 for the full state ladder.
+ * `saveFile`.
+ *
+ * Structured intake: the patient answers ONE detailed opening question with their whole story.
+ * A single agent call turns it into the doctor's record plus at most INTAKE_MAX_FOLLOWUPS
+ * follow-ups for details that truly matter. After those, one combined read-back (R6) and
+ * the booth moves on to vitals. Red flags still run on every utterance (R2).
  */
 export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceResponse> {
   const { sessionId, input, saveFile } = args;
   const loaded = await loadSession(sessionId);
   const { ctx, lang } = loaded;
-  let session = loaded.session;
+  const session = loaded.session;
+  const patient = patientCtxOf(session);
 
-  // Session already terminal — EMERGENCY / END / RX_READY are post-questionnaire.
+  // Session already terminal — EMERGENCY / END are post-questionnaire.
   // Acknowledge quietly so retried taps don't re-run the whole pipeline and double-create
   // a Case (unique on sessionId) or walk a dead state machine.
   if (session.state === 'EMERGENCY' || session.state === 'END') {
@@ -366,25 +390,10 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
     // Silent/noisy clip → ask the patient to repeat rather than running the whole turn
     // on an empty string (Sarvam translate 400s on empty input).
     if (!textOriginal.trim()) {
-      const { replyText, replyAudioUrl } = await speakReply(
-        'Sorry, I could not hear you. Please press and speak again.',
-        lang,
-        saveFile,
-      );
-      await saveUtterance({
-        sessionId,
-        speaker: 'AI',
-        language: lang,
-        textOriginal: replyText,
-        textEn: 'Sorry, I could not hear you. Please press and speak again.',
-        audioUrl: replyAudioUrl,
-      });
-      return {
-        transcript: '',
-        replyText,
-        replyAudioUrl,
-        state: session.state,
-      };
+      const sorryEn = 'Sorry, I could not hear you. Please press and speak again.';
+      const { replyText, replyAudioUrl } = await speakReply(sorryEn, lang, saveFile);
+      await saveUtterance({ sessionId, speaker: 'AI', language: lang, textOriginal: replyText, textEn: sorryEn, audioUrl: replyAudioUrl });
+      return { transcript: '', replyText, replyAudioUrl, state: session.state };
     }
     textEn = await toEnglish(textOriginal, lang);
   } else {
@@ -402,8 +411,15 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
     sttConfidence,
   });
 
-  // 2. Deterministic red flags on all patient text so far.
-  const allText = await patientHistoryText(sessionId);
+  // 2. Red flags on all patient text so far (R2). A YES to a follow-up only means something
+  //    with the question attached ("yes" to "does it spread to your arm?"), so add it here.
+  const pending = ctx.readBack ? undefined : ctx.pendingQuestion;
+  const pendingParsed =
+    pending && pending.answerType === 'YES_NO'
+      ? await parseAnswer({ question: pending.textEn, answerType: 'YES_NO', answerText: textEn }).catch(() => ({ kind: 'UNCLEAR' as const }))
+      : null;
+  let allText = await patientHistoryText(sessionId);
+  if (pending && pendingParsed?.kind === 'YES') allText += ` | Patient answered yes to: ${pending.textEn}`;
   const latestVitals = session.vitals[0];
   const vitalsInput = latestVitals
     ? {
@@ -417,13 +433,27 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
     : undefined;
   const ruleFlags: Flag[] = evaluateRedFlags(allText, vitalsInput);
 
+  // The story turn: start the structured intake now, in parallel with the red-flag agent, to cut
+  // the patient's wait. If a red flag fires, the intake result is simply not used (R2 unchanged).
+  const storyIntake =
+    session.state === 'CHIEF_COMPLAINT' && !ctx.readBack
+      ? (() => {
+          const mentioned = categoriesMentionedIn(textEn);
+          return runStructuredIntake({
+            narrativeEn: textEn,
+            ...(patient ? { patient } : {}),
+            categories: mentioned,
+            history: loaded.history,
+            asked: ctx.askedQuestionIds,
+            maxFollowUps: MAX_FOLLOWUPS,
+          }).then((intake) => ({ intake, mentioned }));
+        })()
+      : null;
+
   // The LLM redflag agent can only ADD flags — never remove them.
   let agentExtras: { label: string; evidence: string }[] = [];
   try {
-    agentExtras = await runRedflagAgent(
-      allText,
-      ruleFlags.map((f) => f.label),
-    );
+    agentExtras = await runRedflagAgent(allText, ruleFlags.map((f) => f.label));
   } catch (e) {
     console.warn('[booth-turn] redflag agent failed:', (e as Error).message);
   }
@@ -433,6 +463,7 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
   ];
 
   if (allFlags.length > 0) {
+    void storyIntake?.catch(() => undefined); // not needed any more; never leave it unhandled
     const emergency = await enterEmergency({
       sessionId,
       ctx,
@@ -440,9 +471,9 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
       cite: {
         kind: 'patient_statement',
         ref: patientUttId,
-        label: `Patient said: "${textEn.slice(0, 120)}"`,
+        label: `Patient said: "${(pending && pendingParsed?.kind === 'YES' ? `yes to "${pending.textEn}"` : textEn).slice(0, 120)}"`,
       },
-      chiefComplaintEn: textEn,
+      chiefComplaintEn: ctx.intake?.storyEn ?? textEn,
       reply: { textEn: EMERGENCY_REPLY_EN, lang, saveFile },
       currentState: session.state,
     });
@@ -457,61 +488,93 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
     };
   }
 
-  // 3. Read-back pending? parse YES/NO on current utterance.
-  if (ctx.readBack) {
-    const yn = await parseAnswer({
-      question: ctx.readBack.textEn,
-      answerType: 'YES_NO',
-      answerText: textEn,
-    });
-    const ctxAfterConfirm: BoothContext = { ...ctx, readBack: undefined };
-    const replyEn =
-      yn.kind === 'YES'
-        ? 'Thank you.'
-        : `Sorry, please say ${ctx.readBack.field} again.`;
-    await updateContext(sessionId, ctxAfterConfirm);
-    const { replyText, replyAudioUrl } = await speakReply(replyEn, lang, saveFile);
-    await saveUtterance({
-      sessionId,
-      speaker: 'AI',
-      language: lang,
-      textOriginal: replyText,
-      textEn: replyEn,
-      audioUrl: replyAudioUrl,
-    });
-    return {
-      transcript: textOriginal,
-      replyText,
-      replyAudioUrl,
-      state: session.state,
-    };
-  }
-
-  // 4. State-specific logic.
+  // 3. Decide the reply.
   let ctxNext: BoothContext = ctx;
   let replyEn = 'Thank you.';
   let newState: State = session.state;
   let readBackResponse: UtteranceResponse['readBack'] | undefined;
+  const reply = async (): Promise<UtteranceResponse> => {
+    await updateContext(sessionId, ctxNext);
+    const { replyText, replyAudioUrl } = await speakReply(replyEn, lang, saveFile);
+    await saveUtterance({ sessionId, speaker: 'AI', language: lang, textOriginal: replyText, textEn: replyEn, audioUrl: replyAudioUrl });
+    return {
+      transcript: textOriginal,
+      replyText,
+      replyAudioUrl,
+      state: newState,
+      ...(readBackResponse ? { readBack: readBackResponse } : {}),
+    };
+  };
+  const toVitals = async (from: State, en: string) => {
+    await setState(sessionId, from, 'VITALS');
+    newState = 'VITALS';
+    replyEn = en;
+  };
+  const askReadBack = (rb: NonNullable<BoothContext['readBack']>) => {
+    ctxNext.readBack = rb;
+    replyEn = rb.textEn;
+    readBackResponse = { text: rb.textEn, field: rb.field };
+  };
 
-  if (session.state === 'CHIEF_COMPLAINT') {
-    let symptomJson = ctx.symptomJson;
-    try {
-      symptomJson = await runIntake(textEn);
-    } catch (e) {
-      console.warn('[booth-turn] intake agent failed:', (e as Error).message);
+  // 3a. A read-back is waiting for YES / NO.
+  if (ctx.readBack) {
+    const yn = await parseAnswer({ question: ctx.readBack.textEn, answerType: 'YES_NO', answerText: textEn });
+    ctxNext = { ...ctx, readBack: undefined };
+
+    if (ctx.readBack.field !== 'summary') {
+      // Legacy single-field read-back.
+      replyEn = yn.kind === 'YES' ? 'Thank you.' : `Sorry, please say ${ctx.readBack.field} again.`;
+      return reply();
     }
 
-    const rulesHits = (symptomJson?.symptoms ?? [])
-      .flatMap((s) => categoriesFor(s.name))
-      .concat((symptomJson?.associated ?? []).flatMap((a) => categoriesFor(a)));
-    let categories = Array.from(new Set(rulesHits));
+    const intake = ctx.intake ?? { storyEn: '', history: [], medicines: [], allergies: [], points: ctx.readBack.valueEn.split('\n'), source: 'fallback' as const, corrections: 0, repeats: 0 };
+    if (yn.kind === 'YES') {
+      ctxNext.intake = { ...intake, confirmed: true };
+      await toVitals(session.state, CONTINUE_TO_VITALS_EN);
+      return reply();
+    }
+    if (yn.kind === 'NO') {
+      if (intake.corrections >= MAX_CORRECTIONS) {
+        // Still not right after one correction: move on; the doctor hears the patient's own words.
+        ctxNext.intake = { ...intake, disputed: true };
+        await toVitals(session.state, DISPUTED_REPLY_EN);
+        return reply();
+      }
+      ctxNext.intake = { ...intake, corrections: intake.corrections + 1 };
+      // "No, it is 5 days, not 3" already carries the correction: use it straight away.
+      const correction = textEn.replace(/^\s*(no|nahi|nahin|kaadu|wrong|galat)\b[\s,.!-]*/i, '').trim();
+      if (correction.split(/\s+/).filter(Boolean).length >= 3) {
+        ctxNext.followUpAnswers = [...(ctx.followUpAnswers ?? []), { id: '__correction__', questionEn: CORRECTION_QUESTION_EN, answerEn: correction }];
+        ctxNext = await finishIntake(ctxNext, { lang, history: loaded.history, ...(patient ? { patient } : {}) });
+        if (ctxNext.readBack) askReadBack(ctxNext.readBack);
+        else await toVitals(session.state, CONTINUE_TO_VITALS_EN);
+        return reply();
+      }
+      ctxNext.pendingQuestion = { id: '__correction__', textEn: CORRECTION_QUESTION_EN, answerType: 'TEXT', source: 'generated' };
+      replyEn = CORRECTION_QUESTION_EN;
+      return reply();
+    }
+    // Unclear: ask the same read-back once more, then move on.
+    if (intake.repeats >= 1) {
+      await toVitals(session.state, CONTINUE_TO_VITALS_EN);
+      return reply();
+    }
+    ctxNext.intake = { ...intake, repeats: intake.repeats + 1 };
+    askReadBack(ctx.readBack);
+    return reply();
+  }
 
-    // Doctor-only considerations: fill a gap only if rules found nothing, or as enrichment.
-    let considerationsForDoctor: { category: string; rationale: string }[] = [];
+  // 3b. The patient's story: one structured pass.
+  if (session.state === 'CHIEF_COMPLAINT' && storyIntake) {
+    const { intake, mentioned } = await storyIntake;
+
+    const fromSymptoms = intake.symptomJson.symptoms
+      .flatMap((s) => categoriesFor(s.name))
+      .concat(intake.symptomJson.associated.flatMap((a) => categoriesFor(a)));
+    let categories = Array.from(new Set([...fromSymptoms, ...mentioned]));
     if (categories.length === 0) {
       try {
-        considerationsForDoctor = await runConsiderationsWithRationale(textEn);
-        categories = considerationsForDoctor.map((it) => it.category);
+        categories = (await runConsiderationsWithRationale(textEn)).map((it) => it.category);
       } catch (e) {
         console.warn('[booth-turn] considerations agent failed:', (e as Error).message);
       }
@@ -520,101 +583,101 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
 
     ctxNext = {
       ...ctx,
-      ...(symptomJson ? { symptomJson } : {}),
+      ...(intake.source === 'agent' ? { symptomJson: intake.symptomJson } : {}),
       categories,
-      ...(considerationsForDoctor.length
-        ? { pendingQuestion: undefined }
-        : {}),
+      intake: {
+        storyEn: textEn,
+        storyUtteranceId: patientUttId,
+        history: intake.history,
+        medicines: intake.medicines,
+        allergies: intake.allergies,
+        points: intake.points,
+        source: intake.source,
+        corrections: 0,
+        repeats: 0,
+      },
+      followUpQueue: intake.followUps.map(toPending),
+      followUpAnswers: [],
+      pendingQuestion: undefined,
     };
-    // Low-confidence STT or symptom duration → read-back (R6).
-    const firstSymptom = symptomJson?.symptoms?.[0];
-    if (firstSymptom?.duration) {
-      ctxNext.readBack = {
-        field: 'duration',
-        valueEn: firstSymptom.duration,
-        textEn: `You said ${firstSymptom.duration}. Is that right?`,
-      };
-      readBackResponse = { text: ctxNext.readBack.textEn, field: 'duration' };
-    } else if (sttConfidence < STT_CONFIDENCE_THRESHOLD && input.kind === 'voice') {
-      ctxNext.readBack = {
-        field: 'correction',
-        valueEn: textEn,
-        textEn: `I heard: ${textEn}. Is that right?`,
-      };
-      readBackResponse = { text: ctxNext.readBack.textEn, field: 'correction' };
-    }
 
     // CHIEF_COMPLAINT → REDFLAG_CHECK → ADAPTIVE_QUESTIONS (red flags already passed).
     await setState(sessionId, session.state, 'REDFLAG_CHECK');
     await setState(sessionId, 'REDFLAG_CHECK', 'ADAPTIVE_QUESTIONS');
     newState = 'ADAPTIVE_QUESTIONS';
 
-    // Ask the first adaptive question now. If we have a readBack pending, ask that instead.
-    if (ctxNext.readBack) {
-      replyEn = ctxNext.readBack.textEn;
+    const first = ctxNext.followUpQueue?.shift();
+    if (first) {
+      ctxNext.pendingQuestion = first;
+      replyEn = first.textEn;
+    } else if (intake.points.length) {
+      ctxNext = await pointsReadBack(ctxNext, lang);
+      if (ctxNext.readBack) askReadBack(ctxNext.readBack);
     } else {
-      const q = await askNextQuestion({
-        sessionId,
-        ctx: ctxNext,
-        history: loaded.history,
-        categories,
-        ...(session.patient ? { patient: { sex: session.patient.sex as 'MALE' | 'FEMALE' | 'OTHER', age: session.patient.age } } : {}),
-      });
-      if (q) {
-        ctxNext.pendingQuestion = q;
-        replyEn = q.textEn;
-      } else {
-        await setState(sessionId, 'ADAPTIVE_QUESTIONS', 'VITALS');
-        newState = 'VITALS';
-        replyEn = CONTINUE_TO_VITALS_EN;
-      }
+      await toVitals('ADAPTIVE_QUESTIONS', CONTINUE_TO_VITALS_EN);
     }
-  } else if (session.state === 'ADAPTIVE_QUESTIONS') {
-    const after = await applyPendingQuestionAnswer({ session, ctx, patientTextEn: textEn });
-    ctxNext = after.ctxNext;
-    const categories = ctxNext.categories ?? ['GENERAL'];
-    if (ctxNext.readBack) {
-      replyEn = ctxNext.readBack.textEn;
-      readBackResponse = { text: ctxNext.readBack.textEn, field: ctxNext.readBack.field };
-    } else {
-      const q = await askNextQuestion({
-        sessionId,
-        ctx: ctxNext,
-        history: loaded.history,
-        categories,
-        ...(session.patient ? { patient: { sex: session.patient.sex as 'MALE' | 'FEMALE' | 'OTHER', age: session.patient.age } } : {}),
-      });
-      if (q) {
-        ctxNext.pendingQuestion = q;
-        replyEn = q.textEn;
-      } else {
-        await setState(sessionId, session.state, 'VITALS');
-        newState = 'VITALS';
-        replyEn = CONTINUE_TO_VITALS_EN;
-      }
-    }
-  } else {
-    // Any other state: acknowledge and defer to the operator panel.
-    replyEn = 'Thank you. Please tap on the screen to continue.';
+    return reply();
   }
 
-  await updateContext(sessionId, ctxNext);
+  // 3c. A follow-up (or the correction) was answered.
+  if (session.state === 'ADAPTIVE_QUESTIONS') {
+    const q = ctx.pendingQuestion;
+    ctxNext = { ...ctx, pendingQuestion: undefined };
+    if (q) {
+      ctxNext.askedQuestionIds = Array.from(new Set([...(ctx.askedQuestionIds ?? []), q.id]));
+      const answerEn =
+        pendingParsed && (pendingParsed.kind === 'YES' || pendingParsed.kind === 'NO')
+          ? `${pendingParsed.kind === 'YES' ? 'Yes' : 'No'} (${textEn})`
+          : textEn;
+      ctxNext.followUpAnswers = [...(ctx.followUpAnswers ?? []), { id: q.id, questionEn: q.textEn, answerEn }];
+    }
+    const queue = [...(ctxNext.followUpQueue ?? [])];
+    const next = q && q.id !== '__correction__' ? queue.shift() : undefined;
+    ctxNext.followUpQueue = queue;
+    if (next) {
+      ctxNext.pendingQuestion = next;
+      replyEn = next.textEn;
+      return reply();
+    }
+    ctxNext = await finishIntake(ctxNext, { lang, history: loaded.history, ...(patient ? { patient } : {}) });
+    if (ctxNext.readBack) askReadBack(ctxNext.readBack);
+    else await toVitals(session.state, CONTINUE_TO_VITALS_EN);
+    return reply();
+  }
 
-  const { replyText, replyAudioUrl } = await speakReply(replyEn, lang, saveFile);
+  // Any other state: acknowledge and defer to the operator panel.
+  replyEn = 'Thank you. Please tap on the screen to continue.';
+  return reply();
+}
+
+/**
+ * The single detailed opening question for the structured intake, in the patient's language.
+ * Spoken once when the conversation starts; later calls return the same prompt (idempotent).
+ */
+export async function openingPrompt(args: {
+  sessionId: string;
+  saveFile: SaveFile;
+}): Promise<{ text: string; audioUrl: string; state: string }> {
+  const session = await prisma.boothSession.findUnique({
+    where: { id: args.sessionId },
+    select: { state: true, language: true },
+  });
+  if (!session) throw new Error(`Booth session ${args.sessionId} not found`);
+  const lang = (session.language ?? MIN_SAFE_LANG) as LangCode;
+  const existing = await prisma.utterance.findFirst({
+    where: { sessionId: args.sessionId, speaker: 'AI', textEn: STRUCTURED_INTAKE_OPENING_EN },
+    select: { textOriginal: true, audioUrl: true },
+  });
+  if (existing) return { text: existing.textOriginal, audioUrl: existing.audioUrl ?? '', state: session.state };
+  if (session.state !== 'CHIEF_COMPLAINT') return { text: '', audioUrl: '', state: session.state };
+  const { replyText, replyAudioUrl } = await speakReply(STRUCTURED_INTAKE_OPENING_EN, lang, args.saveFile);
   await saveUtterance({
-    sessionId,
+    sessionId: args.sessionId,
     speaker: 'AI',
     language: lang,
     textOriginal: replyText,
-    textEn: replyEn,
+    textEn: STRUCTURED_INTAKE_OPENING_EN,
     audioUrl: replyAudioUrl,
   });
-
-  return {
-    transcript: textOriginal,
-    replyText,
-    replyAudioUrl,
-    state: newState,
-    ...(readBackResponse ? { readBack: readBackResponse } : {}),
-  };
+  return { text: replyText, audioUrl: replyAudioUrl, state: session.state };
 }

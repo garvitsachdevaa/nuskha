@@ -77,7 +77,9 @@ async function main() {
 
   const print = await fetch(`${BASE}/rx/${rx.id}/print`, { headers: { cookie } });
   const html = await print.text();
-  check('printable prescription after signing (A5, R9)', print.status === 200 && html.includes('Teleconsultation') && html.includes('Reg. No.') && html.includes('data:image/png;base64'), `${print.status}`);
+  // R9 fields on the A4 printout: teleconsultation mark, the doctor's registration number, the signature.
+  const r9 = { tele: html.includes('Teleconsultation'), reg: /Reg\.(?:\s|<[^>]+>)*[A-Za-z0-9]/.test(html), sign: html.includes('Signature of ') };
+  check('printable prescription after signing (A5, R9)', print.status === 200 && r9.tele && r9.reg && r9.sign, `${print.status} ${JSON.stringify(r9)}`);
 
   // Explanation call (A6): created after the response (Next after()); poll the simulator phone.
   let ringing = null;

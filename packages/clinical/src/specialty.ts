@@ -14,3 +14,16 @@ export function categoriesFor(symptom: string): string[] {
   const key = symptom.trim().toLowerCase();
   return SYM.map[key] ? [...SYM.map[key]!] : [];
 }
+
+/**
+ * Candidate categories for free text (e.g. a patient's whole story): every known symptom phrase
+ * that appears in the text, as a whole phrase. Used to pick question banks before extraction.
+ */
+export function categoriesMentionedIn(text: string): string[] {
+  const lower = ` ${text.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ')} `;
+  const out = new Set<string>();
+  for (const [phrase, cats] of Object.entries(SYM.map)) {
+    if (lower.includes(` ${phrase} `)) cats.forEach((c) => out.add(c));
+  }
+  return [...out];
+}

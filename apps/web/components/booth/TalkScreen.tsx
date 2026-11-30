@@ -2,12 +2,14 @@
 // Symptom conversation. The first question is shown and spoken; every turn is labelled (patient vs AI,
 // R14); the mic is a tap-to-talk VoiceOrb; read-backs (R6) use the ReadBackCard. Without a speech key
 // the operator types what the patient says.
+// Structured intake: the first question asks for the whole story in one go (server-made, in any of
+// the 22 languages, kept in the transcript); the read-back is the patient's points as a list.
 import { useEffect, useRef, useState } from 'react';
 import { Send, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
-import { postTap, postUtteranceAudio } from './api';
+import { fetchIntakePoints, postOpening, postTap, postUtteranceAudio, type IntakePoints } from './api';
 import { useBoothI18n } from './i18n-context';
 import { useKiosk } from './kiosk/KioskContext';
 import { OperatorError, ReadBackCard } from './kiosk/parts';
@@ -26,8 +28,11 @@ export function TalkScreen({
 }) {
   const { t, loading } = useBoothI18n();
   const { speak, playUrl } = useKiosk();
-  const first = t('booth.talk.chiefPrompt');
+  const fallbackFirst = t('booth.talk.chiefPrompt');
+  const [opening, setOpening] = useState<string | null>(null);
+  const first = opening ?? fallbackFirst;
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
+  const [points, setPoints] = useState<IntakePoints | null>(null);
   const [busy, setBusy] = useState(false);
   const [readBack, setReadBack] = useState<{ text: string; field: string } | null>(null);
   const [typed, setTyped] = useState('');
@@ -38,8 +43,18 @@ export function TalkScreen({
   useEffect(() => {
     if (loading || greeted.current) return;
     greeted.current = true;
-    void speak(first);
-  }, [loading, first, speak]);
+    void (async () => {
+      // The one detailed opening question; the short built-in prompt is only a fallback.
+      const r = await postOpening(sessionId);
+      if (r.ok && r.data.text) {
+        setOpening(r.data.text);
+        if (r.data.audioUrl) await playUrl(r.data.audioUrl);
+        else await speak(r.data.text);
+      } else {
+        await speak(fallbackFirst);
+      }
+    })();
+  }, [loading, fallbackFirst, speak, playUrl, sessionId]);
 
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' });
@@ -50,7 +65,11 @@ export function TalkScreen({
     if (!r.ok) return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key} (${r.keyNotSet.feature})` : r.error);
     setError(null);
     const d = r.data;
-    setBubbles((b) => [...b, ...(d.transcript ? [{ who: 'patient' as const, text: d.transcript }] : []), ...(d.replyText ? [{ who: 'ai' as const, text: d.replyText }] : [])]);
+    // The patient's points: shown as a list in the read-back card instead of one long AI bubble.
+    const p = d.readBack?.field === 'summary' ? await fetchIntakePoints(sessionId) : null;
+    setPoints(p?.ok ? p.data : null);
+    const aiText = d.replyText && !p?.ok ? [{ who: 'ai' as const, text: d.replyText }] : [];
+    setBubbles((b) => [...b, ...(d.transcript ? [{ who: 'patient' as const, text: d.transcript }] : []), ...aiText]);
     setReadBack(d.readBack && d.readBack.field !== 'tele_manas' ? d.readBack : null);
     if (d.replyAudioUrl) await playUrl(d.replyAudioUrl);
     onStateChange(d.state, Boolean(d.emergency), d.readBack?.field === 'tele_manas');
@@ -91,7 +110,30 @@ export function TalkScreen({
 
       {error && <OperatorError>{error}</OperatorError>}
 
-      {readBack ? (
+      {readBack?.field === 'summary' && points ? (
+        <ReadBackCard
+          heard={
+            <span className="mx-auto flex max-w-3xl flex-col gap-3 text-start">
+              {points.points.map((pt, i) => (
+                <span key={i} className="flex gap-3">
+                  <span aria-hidden className="text-primary">•</span>
+                  <span className="flex flex-col">
+                    <span className="text-h3 font-semibold">{pt.patient}</span>
+                    {pt.patient !== pt.en && (
+                      <span lang="en" dir="ltr" className="text-body font-normal text-muted-foreground">
+                        {pt.en}
+                      </span>
+                    )}
+                  </span>
+                </span>
+              ))}
+            </span>
+          }
+          onYes={() => void sendTap('YES')}
+          onChange={() => void sendTap('NO')}
+          busy={busy}
+        />
+      ) : readBack ? (
         <ReadBackCard heard={readBack.text} onYes={() => void sendTap('YES')} onChange={() => void sendTap('NO')} busy={busy} />
       ) : voiceAvailable ? (
         <div className="flex justify-center pb-2">

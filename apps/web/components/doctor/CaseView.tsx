@@ -228,6 +228,7 @@ export function CaseView({ caseId }: { caseId: string }) {
         <div className="grid gap-4 xl:grid-cols-12">
           {/* Left: what the patient said, AI summary with sources */}
           <div className="flex flex-col gap-4 xl:col-span-5">
+            {c.patientPoints && <PatientPoints data={c.patientPoints} onOpen={open} />}
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <CardTitle>Summary</CardTitle>
@@ -416,6 +417,40 @@ export function CaseView({ caseId }: { caseId: string }) {
       {videoRoom && <VideoPanel room={videoRoom} onClose={() => setVideoRoom(null)} />}
       <SourcePanel source={source} onClose={() => setSource(null)} />
     </div>
+  );
+}
+
+/** What the patient told the booth, as the points they confirmed on screen: read this first. */
+function PatientPoints({ data, onOpen }: { data: NonNullable<CaseViewData['patientPoints']>; onOpen: (c: Citation) => void }) {
+  return (
+    <Card>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle>What the patient told us</CardTitle>
+        {data.disputed ? (
+          <StatusPill tone="priority" icon={CircleAlert}>
+            Patient said something was still wrong: check their own words
+          </StatusPill>
+        ) : data.confirmed ? (
+          <StatusPill tone="success" icon={BadgeCheck}>
+            Confirmed by the patient
+          </StatusPill>
+        ) : (
+          <StatusPill tone="neutral">Not confirmed</StatusPill>
+        )}
+      </CardHeader>
+      <CardContent>
+        <ul className="flex list-disc flex-col gap-1.5 ps-5 text-body">
+          {data.points.map((p, i) => (
+            <li key={i}>{p}</li>
+          ))}
+        </ul>
+        {data.storyUtteranceId && (
+          <p className="mt-3 text-small text-muted-foreground">
+            Source: <CitationChip citation={{ kind: 'patient_statement', ref: data.storyUtteranceId, label: "Patient's story" }} onOpen={onOpen} />
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

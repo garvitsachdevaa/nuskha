@@ -14,4 +14,4 @@ export type {
   PlannedQuestion,
   QuestionItem,
 } from './questions';
-export { specialtyFor, categoriesFor } from './specialty';
+export { specialtyFor, categoriesFor, categoriesMentionedIn } from './specialty';
