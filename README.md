@@ -1,166 +1,197 @@
 # Nuskha
 
-Nuskha is a voice-first, multilingual teleconsultation system for rural India. A patient speaks in their mother tongue at a booth in a government health centre; AI does safe intake (red flags, adaptive questions, vitals, reports, read-aloud confirmation). A government doctor reviews a cited summary, asks the AI or the patient questions, and dictates once. The patient gets a bilingual printed prescription and a phone call in their language, with optional reminders and check-ins, and the government sees an anonymised disease radar.
+Voice-first, multilingual teleconsultation for rural health centres.
 
-> **AI never diagnoses or prescribes.** A registered government doctor approves and signs everything a patient receives. See the hard rules R1–R14 in [`CLAUDE.md`](CLAUDE.md).
+Patients describe their symptoms by voice in their own language at a health-centre booth. A remote government doctor reviews a structured, source-linked case summary and signs a prescription. The patient then gets that prescription explained in their language, in print, over a phone call, and in a companion app.
 
-## Quick start (no keys needed)
+**Live demo:** https://nuskha-web.onrender.com
+<sub>Hosted on a free tier; the first request after idle can take up to a minute.</sub>
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Demo accounts](#demo-accounts)
+- [Development](#development)
+- [Deployment](#deployment)
+- [Project structure](#project-structure)
+- [Safety and privacy](#safety-and-privacy)
+- [Status](#status)
+
+## Features
+
+### Booth (health-centre kiosk)
+- Voice intake in 22 Indian languages plus English, with a tap-only fallback
+- Patient lookup by mobile or ABHA number, with record confirmation
+- Free-form symptom narrative followed by a small number of targeted follow-up questions
+- Read-back of extracted details (names, ages, numbers, medicines) for patient confirmation
+- Vitals capture, manual or from a device
+- Danger-sign screening on every answer, which routes the patient to emergency handling instead of the queue
+- Consent captured per type, language and text version before any processing
+
+### Doctor console
+- Prioritised case queue with response-time tracking
+- Case view where every summary line links to its source (patient statement, vitals, history or report)
+- Case-grounded Q&A that answers only from the case record and returns "Not available" otherwise
+- Questions sent to the patient at the booth, with the spoken answer returned
+- Dictated prescriptions with per-line confirmation, prescribing-rule checks, a patient-language preview and a sign-off checklist
+
+### After sign-off
+- Printable prescription (A4 and thermal) with a QR code for pharmacist verification
+- Explanation call in the patient's language with teach-back, plus reminder and check-in calls
+- Patient web app with today's doses, prescriptions and reminders
+
+### Public health
+- Anonymised disease map with minimum group size enforced
+- Outbreak alerts with an officer review workflow
+- Doctor and booth management and service metrics
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Booth[Booth kiosk] --> Web
+  Doctor[Doctor console] --> Web
+  Patient[Patient app / phone] --> Web
+  Gov[Public health] --> Web
+  Web[Next.js app<br/>UI + API routes] --> DB[(PostgreSQL)]
+  Web -- emit --> Worker[Realtime worker<br/>Socket.IO + jobs]
+  Worker -- live events --> Booth & Doctor & Gov
+  Worker --> DB
+  Web --> Providers[Provider layer]
+  Worker --> Providers
+  Providers --> Ext[Speech · Translation · LLM · OCR · Telephony]
+```
+
+- **Web** (`apps/web`): Next.js 16 App Router. Serves every interface and the HTTP API.
+- **Worker** (`apps/worker`): Socket.IO server for live updates, plus scheduled jobs (SLA tracking, reminders, check-ins, outbreak detection).
+- **Provider layer** (`packages/providers`): each external service sits behind an interface with a working mock, and is selected by configuration at runtime.
+- **Agents** (`packages/agents`): single-purpose LLM steps (intake, follow-up planning, case summary, prescription structuring, patient explanation and others), each with zod-validated output and a deterministic fallback.
+
+**Stack:** TypeScript, Next.js 16, React 19, Tailwind CSS 4, PostgreSQL 16, Prisma 6, Socket.IO, Vitest, Docker. Services: Sarvam (Indian-language speech and translation), OpenAI (LLM, OCR, fallback speech), ElevenLabs (optional voices), Twilio (calls).
+
+## Getting started
+
+**Prerequisite:** Docker Desktop.
 
 ```bash
+git clone https://github.com/garvitsachdevaa/nuskha.git
+cd nuskha
 docker compose up --build
 ```
 
-Then open **http://localhost:3000**. No `.env` and no API keys are needed: the main screen shows a status chip for every key, the database, and links to every app. Features that need a missing key show **"key not set"** instead of failing; everything else works.
+Open http://localhost:3000.
 
-Requirements: [Docker Desktop](https://www.docker.com/products/docker-desktop/). Ports **3000** (web), **4001** (realtime) and **5432** (Postgres) must be free.
+- No `.env` file or API keys are required. Features that depend on a missing key show a "key not set" notice naming the key; the rest of the app keeps working.
+- On first start the database is migrated and seeded with demo data (5 health centres, 6 doctors, sample cases, prescriptions and alerts).
+- Ports: `3000` (app), `4001` (realtime), `5432` (PostgreSQL).
 
-## Adding API keys
+To run every external service as a mock (no keys, no network calls):
 
 ```bash
-cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
-# fill in ONLY the keys you have (leave the rest as "your-...")
-docker compose up --build
+docker compose -f docker-compose.yml -f docker/compose.mock.yml up --build
 ```
 
-**Never commit `.env`** (it is gitignored). Share keys through the team password vault, never in chat. If a key is ever committed: revoke it at the provider first, then remove it from git history.
+## Configuration
 
-One key is enough to try everything: with only `OPENAI_API_KEY`, `auto` mode uses OpenAI for the AI agents, report reading, translation and (fallback) speech. Adding `SARVAM_API_KEY` switches speech and translation to Sarvam for better Indian-language quality.
+Copy the template and set only what you need:
 
-### What needs which key
+```bash
+cp .env.example .env
+```
 
-| Feature | Key | Without it |
+| Variable | Purpose | If unset |
 |---|---|---|
-| AI assistant: intake, questions, case summary, Ask-AI, prescription drafting, patient explanation | `OPENAI_API_KEY` | "key not set"; doctor types the prescription manually; explanation falls back to English |
-| Report reading (OCR) | `OPENAI_API_KEY` | Report file is still saved; summary shows "key not set" |
-| Speech recognition, spoken replies, translation | `SARVAM_API_KEY` *or* `OPENAI_API_KEY` | Booth: "key not set" + operator typing mode; patient 🔊 button: "key not set"; calls: captions only |
-| Alternative voices | `ELEVENLABS_API_KEY` | Not used |
-| Real phone calls | `EXOTEL_*` or `TWILIO_*` | The **phone simulator** is used (not an error) |
+| `SARVAM_API_KEY` | Speech-to-text, text-to-speech and translation for Indian languages | Falls back to OpenAI, otherwise "key not set" |
+| `OPENAI_API_KEY` | LLM agents, report OCR, fallback speech | "key not set"; danger-sign rules and manual prescription entry still work |
+| `OPENAI_BASE_URL` | Optional OpenAI-compatible gateway | api.openai.com |
+| `ELEVENLABS_API_KEY` | Alternative voices | Not used |
+| `TWILIO_*` | Outbound phone calls | Built-in phone simulator |
+| `DEMO_MODE` | Demo logins, demo OTP, dev tools | `true` |
 
-### Provider modes
+Each integration has a provider switch: `STT_PROVIDER`, `TTS_PROVIDER`, `TRANSLATE_PROVIDER`, `LLM_PROVIDER`, `OCR_PROVIDER`, `TELEPHONY_PROVIDER`.
 
-Each external service has a switch in `.env`: `STT_PROVIDER`, `TTS_PROVIDER`, `TRANSLATE_PROVIDER`, `LLM_PROVIDER`, `OCR_PROVIDER`, `TELEPHONY_PROVIDER` (and `DEVICE_PROVIDER`).
+- `auto` (default): use the first vendor with a key set
+- `mock`: deterministic canned responses
+- a vendor name (`sarvam`, `openai`, `elevenlabs`, `twilio`, `simulator`): force that vendor
 
-- `auto` (default): use the first vendor whose key is set; if none is set, the feature shows "key not set".
-- `mock`: canned responses. **The full demo runs with every provider on `mock`** - use this if keys, credits or the network fail during the demo:
-  `docker compose -f docker-compose.yml -f docker/compose.mock.yml up --build`
-  (mock speech always "hears" chest burning; a typed complaint mentioning a rash gives a fever-with-rash case for the radar).
-- a vendor name (`openai`, `sarvam`, `elevenlabs`, `exotel`, `twilio`, `simulator`): force that vendor.
+Values beginning with `your-` are treated as unset. See [`.env.example`](.env.example) for the full list.
 
-Values that start with `your-` count as **not set**.
+## Demo accounts
 
-## Local development (without Docker for the apps)
+Available when `DEMO_MODE` is on. Start from the home page and choose an area; each login page lists its demo accounts.
 
-Needs **Node.js ≥ 22.13** and **pnpm 11** (`npm i -g pnpm@11.4.0`), plus Docker for Postgres.
-
-```bash
-pnpm install           # also generates the Prisma client
-pnpm db:up             # Postgres in Docker
-pnpm db:migrate        # apply migrations
-pnpm db:seed           # demo data
-pnpm dev               # web on :3000 + realtime worker on :4001
-```
-
-No `.env` is needed here either (code defaults to `postgresql://nuskha:nuskha@localhost:5432/nuskha`). A root `.env`, if present, is read by the web app, the worker and Prisma.
-
-Other commands: `pnpm test` (Vitest; DB tests skip when Postgres is down), `pnpm typecheck`, `pnpm lint`, `pnpm db:studio`, `pnpm db:seed:demo`, `pnpm down`.
-
-### End-to-end smoke test
-
-```bash
-docker compose -f docker-compose.yml -f docker/compose.mock.yml up --build -d
-pnpm db:seed:demo        # Docker: docker compose exec web pnpm --filter @nuskha/db seed:demo
-pnpm smoke               # 75 checks: booth → doctor → sign → print → call → radar alert
-pnpm db:seed:demo        # reset again before a real demo
-```
-
-Two patients go all the way through: Shubham by voice (chest burning → doctor → R10 video unlock → sign → `rx:ready` at the booth → print → explanation call) and Lakshmi by typed answers (fever with rash → radar alert 6 vs usual 3). Privacy rules R3/R4/R13/R14 are checked along the way. Abhinav's `node scripts/doctor-smoke.mjs` covers the doctor side in more depth.
-
-## Seeded logins
-
-Password for every staff account: **`demo1234`**. The login page has a "Demo accounts" list (demo mode only).
-
-| Role | Login | Lands on |
+| Role | Login | Password / code |
 |---|---|---|
-| Booth operator (AAM Kothapalli) | `operator@nuskha.dev` | `/booth` |
-| Doctor, General Medicine (te/en/hi) | `dr.rao@nuskha.dev` | `/doctor` |
-| Doctor, Cardiology, on call | `dr.mehta@nuskha.dev` | `/doctor` |
-| Doctor, Orthopaedics (unavailable) | `dr.iyer@nuskha.dev` | `/doctor` |
-| Government health admin | `gov@nuskha.dev` | `/gov/doctors` |
-| District surveillance officer | `dso@nuskha.dev` | `/gov/radar` |
-| Patient Shubham Reddy (Telugu) | phone `9000000001`, OTP `123456` | `/patient` |
-| Patient Lakshmi Devi (Telugu) | phone `9000000002`, OTP `123456` | `/patient` |
+| Booth operator | `operator@nuskha.dev` | `demo1234` |
+| Doctor, General Medicine | `dr.rao@nuskha.dev` | `demo1234` |
+| Doctor, Cardiology | `dr.mehta@nuskha.dev` | `demo1234` |
+| Public health admin | `gov@nuskha.dev` | `demo1234` |
+| Surveillance officer | `dso@nuskha.dev` | `demo1234` |
+| Patient | `9000000001` | OTP `123456` |
 
-Public pages: `/` (main screen), `/verify/<token>` (prescription QR check). `/dev/*` (phone simulator, fast-forward) exists only while `DEMO_MODE` is not `false`.
+The booth operator panel PIN defaults to `1234` (`NEXT_PUBLIC_OPERATOR_PIN`).
 
-## Demo
+## Development
 
-### Before the demo
+Requires Node.js 22.13+ and pnpm 11 (`npm i -g pnpm@11.4.0`).
 
 ```bash
-pnpm db:seed:demo      # Docker: docker compose exec web pnpm --filter @nuskha/db seed:demo
+pnpm install
+pnpm db:up          # PostgreSQL in Docker
+pnpm db:migrate
+pnpm db:seed
+pnpm dev            # web on :3000, worker on :4001
 ```
 
-This wipes all data, re-creates the seed, deletes per-visit recordings and uploads (keeps the TTS cache), and prints every URL and login. It refuses to run when `DEMO_MODE=false`. Then run the checklist in [`scripts/zero-key-check.md`](scripts/zero-key-check.md) once.
-
-**Warm up before going live:** the very first booth conversation after a restart is slow (speech and translation caches are empty). Run one practice visit, or Dev's `pnpm tsx scripts/warm-tts.ts`, then `pnpm db:seed:demo`.
-
-**Record a backup video of the full flow** in case the live demo fails.
-
-### Screens
-
-- Booth laptop: `/booth` (operator)
-- Doctor laptop: `/doctor` (Dr. Rao)
-- Patient's phone: `/dev/phone/demo` - on a real phone over the LAN, set `APP_BASE_URL` and `PUBLIC_REALTIME_URL` in `.env` to `http://<laptop-ip>:3000` / `:4001`
-- Projector: `/gov/radar` (surveillance officer)
-
-### Story (3 minutes)
-
-1. Shubham speaks Telugu: "chest burning for 3 days".
-2. Red-flag check passes; three adaptive questions (one skipped thanks to his antacid history); vitals; read-aloud confirmation where he corrects one line.
-3. The case appears in Dr. Rao's queue with cited highlights. Ask-AI "any cardiac history?" → "Not available", so the doctor asks Shubham live; he answers at the booth.
-4. The doctor dictates once (Hindi/English), edits the draft and signs.
-5. The booth prints the bilingual prescription (QR → `/verify/...`); the phone simulator rings in Telugu: explanation → teach-back → reminder opt-in.
-6. Fast-forward: a "day 2" reminder call → "taken".
-7. A second fever-with-rash case at Kothapalli: the radar goes from 5 to 6 against a usual 3 (2.0×) → a live alert on `/gov/radar`; the officer marks it under review on `/gov/alerts`.
-
-If an external service fails mid-demo, set that provider to `mock` in `.env`, restart, and continue.
-
-## Repository layout
-
-```
-apps/web        Next.js 16 app: /booth (Dev) /doctor /rx /dev/phone (Abhinav) /gov /patient /verify (Garvit), /api/*
-apps/worker     Socket.IO realtime server + cron jobs (radar, SLA, reminders)
-packages/db         Prisma schema, migrations, seeds (Garvit)
-packages/contracts  zod schemas, socket events, shared types (Garvit)
-packages/providers  speech / LLM / telephony / OCR / device behind interfaces, with mocks + key helpers
-packages/agents     LLM agents (one file + prompt per agent)
-packages/clinical   red flags, question banks, specialty map, medicines (clinical content)
-packages/domain     business logic: session machine, routing, calls, access, consent, radar, patient app
-packages/i18n       UI strings (en / hi / te) and consent texts
-config/             app.json, prescribing_rules.json
-docs/               build plan, spec, team brief, per-person guides
-tests/              cross-team hard-rule tests
-```
-
-Ownership and the build order: [`docs/buildplan.md`](docs/buildplan.md) and [`docs/guides/`](docs/guides/). The schema and contracts are owned by Garvit; ask before changing them.
-
-> **To verify before any real use:** `config/prescribing_rules.json` (telemedicine prescribing limits per consult mode), the red-flag rules and question banks, and the Hindi/Telugu texts must be reviewed by a licensed doctor, a medical/legal reviewer and native speakers. Their `version` fields are marked `NOT-clinically-validated` / `TO-VERIFY`.
-
-## Troubleshooting
-
-| Problem | Fix |
+| Command | Description |
 |---|---|
-| A feature says "key not set" | Expected without keys. Copy `.env.example` to `.env`, fill in the real key (never commit it), restart |
-| `docker compose up` fails at build | `next build` must not need env vars: pages/routes that read the DB or env need `export const dynamic = 'force-dynamic'` |
-| Docker build fails installing pnpm | The image needs Node ≥ 22.13 for pnpm 11 (`docker/Dockerfile` uses `node:22`) |
-| `pnpm db:migrate` → `P1000 Authentication failed` | Another Postgres (e.g. a Windows `postgresql-x64-*` service) is on port 5432. Stop it (admin PowerShell: `Stop-Service postgresql-x64-17`) |
-| Prisma error in Docker | `openssl` must be in the image and `prisma generate` must run before `next build` (both are in the Dockerfile) |
-| pnpm warns that build scripts were ignored | pnpm 11 reads the allow-list from `allowBuilds:` in `pnpm-workspace.yaml`, not from `package.json` |
-| Socket events not arriving | Check the worker is running, `PUBLIC_REALTIME_URL` (served by `/api/config`), `INTERNAL_SECRET`, and that the page joined the room. Test page: `/dev/realtime` in two tabs |
-| No microphone at the booth | Use `localhost` or HTTPS; allow the mic in Chrome site settings |
-| Audio won't autoplay | The first tap on the language screen unlocks audio; keep it in the flow |
-| Telugu looks broken in print | Use the HTML print page (Noto fonts), not a PDF library |
-| Times look off by ~30 s between host scripts and Docker | Docker Desktop's clock can drift; time-window queries tolerate small skew |
-| `web`/`worker` stay "Created" and `migrate` shows "running" for minutes though its log ends with the seed line | Docker Desktop missed the container's exit. `docker compose rm -f -s migrate` then `docker compose up -d` (data is kept) |
-| `pnpm smoke` says "demo data is fresh … count=6" | A previous run already used the radar case: `pnpm db:seed:demo`, then run again |
-| Maps are blank | OpenStreetMap tiles need internet access |
+| `pnpm test` | Unit and integration tests (Vitest) |
+| `pnpm typecheck` | TypeScript across all packages |
+| `pnpm lint` | ESLint |
+| `pnpm db:seed:demo` | Reset the database to a clean demo state |
+| `pnpm db:studio` | Prisma Studio |
+
+## Deployment
+
+The repository includes a [Render Blueprint](render.yaml) that provisions PostgreSQL, the web app and the realtime worker from the existing Dockerfile. In Render, choose **New → Blueprint**, select this repository and fill in the prompted values (public URLs and API keys). The web service applies migrations and seeds an empty database on start.
+
+Any Docker host works: run the `web` and `worker` services from `docker/Dockerfile` with a shared `DATABASE_URL` and `INTERNAL_SECRET`, and set `APP_BASE_URL` and `PUBLIC_REALTIME_URL` to their public addresses.
+
+## Project structure
+
+```
+apps/
+  web/            Next.js app: booth, doctor, public health, patient, print, verify, API
+  worker/         Socket.IO server and scheduled jobs
+packages/
+  agents/         LLM agents and prompts
+  clinical/       Danger-sign rules, question banks, medicine data
+  contracts/      Shared zod schemas and realtime event types
+  db/             Prisma schema, migrations, seed data
+  domain/         Core logic: session flow, routing, consent, calls, surveillance
+  i18n/           Language metadata, UI strings, consent texts
+  providers/      Speech, LLM, OCR, telephony and device adapters with mocks
+config/           Prescribing rules and app settings
+docker/           Dockerfile and mock-mode compose override
+```
+
+## Safety and privacy
+
+- AI output never diagnoses or prescribes; only a registered doctor signs a prescription.
+- No medical content reaches the patient before the doctor signs.
+- AI considerations are labelled and shown to doctors only.
+- Answers to doctors are restricted to case data and always cite their source.
+- Consent is recorded (type, language, text version, method, time) before processing or sharing.
+- Public-health views are aggregated and anonymised, with a minimum group size.
+- Doctor access to a case is time-bound and audit-logged; records are never deleted.
+
+These rules are enforced in code and covered by tests (`tests/` and package test suites).
+
+## Status
+
+Nuskha is a working prototype. Before clinical use, the prescribing rules (`config/prescribing_rules.json`), danger-sign rules and question banks need review by licensed clinicians, and translations beyond Hindi and Telugu need native-speaker review. Production deployments handling patient data should be hosted in-country.
