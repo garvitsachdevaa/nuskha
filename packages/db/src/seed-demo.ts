@@ -36,6 +36,7 @@ async function main() {
   Ready for the demo
   ------------------
   Booth (operator)   http://localhost:3000/booth        operator@nuskha.dev / demo1234
+                     patient ID: ABHA 91000000000001 (Shubham) / 91000000000002 (Lakshmi), or the phone
   Doctor             http://localhost:3000/doctor       dr.rao@nuskha.dev   / demo1234
   Phone simulator    http://localhost:3000/dev/phone/demo
   Government radar   http://localhost:3000/gov/radar    dso@nuskha.dev      / demo1234

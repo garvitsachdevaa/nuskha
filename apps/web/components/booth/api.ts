@@ -42,7 +42,7 @@ export function postConsent(
 }
 
 export type IdentifyBody = {
-  phone: string;
+  phone?: string;
   patientId?: string;
   name?: string;
   age?: number;
@@ -62,6 +62,28 @@ export function postIdentify(
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify(body),
+  });
+}
+
+/** A patient found by ABHA number or phone, shown to them to confirm before linking. */
+export type FoundPatient = {
+  id: string;
+  name: string;
+  age: number;
+  sex: 'MALE' | 'FEMALE' | 'OTHER';
+  village: string | null;
+  abhaId: string | null;
+  conditions: string[];
+  medicines: string[];
+  allergies: string[];
+};
+
+/** Find a patient by a 14-digit ABHA number or a 10-digit phone number (nothing is linked yet). */
+export function lookupPatient(id: string, by: { abha: string } | { phone: string }) {
+  return fetchJson<{ patients: FoundPatient[] }>(`/api/booth/sessions/${id}/identify`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ ...by, lookup: true }),
   });
 }
 

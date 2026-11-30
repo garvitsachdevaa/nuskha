@@ -1,6 +1,7 @@
 'use client';
 // Booth start screen (operator-facing, English): booth identity, one big Start, and readiness checks.
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { CircleCheck, Database, Mic, Play, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/shared/status';
@@ -8,6 +9,7 @@ import { Wordmark } from '@/components/shared/Wordmark';
 import { createSession, fetchStatus, hasSpeechKey, type BoothStatus } from '@/components/booth/api';
 
 export function BoothHome({ boothName }: { boothName: string }) {
+  const router = useRouter();
   const [status, setStatus] = useState<BoothStatus | null | 'error'>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +23,8 @@ export function BoothHome({ boothName }: { boothName: string }) {
     setError(null);
     const r = await createSession();
     if (!r.ok) {
+      // Logged out meanwhile (e.g. the demo database was reseeded): log in again.
+      if ('status' in r && r.status === 401) return router.push('/login?next=/booth');
       setBusy(false);
       return setError('keyNotSet' in r ? `Key not set: ${r.keyNotSet.key}` : r.error);
     }

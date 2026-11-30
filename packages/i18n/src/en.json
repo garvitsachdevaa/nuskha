@@ -168,7 +168,20 @@
       "phoneTooShort": "Please enter the full phone number.",
       "digitsNotHeard": "I could not hear the numbers. Please say them again, or type them.",
       "pickPatient": "Who is visiting today?",
-      "confirm": "Yes, this is correct"
+      "confirm": "Yes, this is correct",
+      "idPrompt": "Please enter your ABHA number or mobile number.",
+      "idHint": "ABHA number: 14 digits. Mobile number: 10 digits.",
+      "idTooShort": "Please enter the full 14-digit ABHA number or 10-digit mobile number.",
+      "foundTitle": "Is this you?",
+      "abha": "ABHA number",
+      "village": "Village",
+      "conditions": "Long-term illnesses",
+      "medicines": "Regular medicines",
+      "allergies": "Allergies",
+      "noneRecorded": "None recorded",
+      "thisIsMe": "Yes, this is me",
+      "notMe": "No, enter again",
+      "abhaNotFound": "No record found for this ABHA number. Please enter your mobile number instead."
     },
     "emergency": {
       "title": "Please stay seated.",

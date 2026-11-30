@@ -86,25 +86,50 @@ export async function seedBase() {
   // --- Patients ---
   await prisma.patient.create({
     data: {
-      name: 'Shubham Reddy', age: 45, sex: 'MALE', phone: '9000000001', preferredLanguage: 'te-IN',
+      // Demo ABHA number (14 digits, stored without dashes; shown as 91-0000-0000-0001).
+      name: 'Shubham Reddy', age: 45, sex: 'MALE', phone: '9000000001', abhaId: '91000000000001', preferredLanguage: 'te-IN',
       village: 'Kothapalli', district: 'Nalgonda', state: 'Telangana',
       history: {
-        create: {
-          type: 'MEDICATION', value: 'Antacid (occasional)', status: 'ACTIVE',
-          source: 'PATIENT_STATEMENT', confirmedByPatient: true, recordedAt: new Date('2025-08-01'),
-        },
+        create: [
+          {
+            type: 'CONDITION', value: 'Type 2 diabetes', status: 'ACTIVE',
+            source: 'PATIENT_STATEMENT', confirmedByPatient: true, recordedAt: new Date('2024-03-10'),
+          },
+          {
+            type: 'MEDICATION', value: 'Metformin 500 mg, twice a day', status: 'ACTIVE',
+            source: 'PATIENT_STATEMENT', confirmedByPatient: true, recordedAt: new Date('2024-03-10'),
+          },
+          {
+            type: 'MEDICATION', value: 'Antacid (occasional)', status: 'ACTIVE',
+            source: 'PATIENT_STATEMENT', confirmedByPatient: true, recordedAt: new Date('2025-08-01'),
+          },
+        ],
       },
     },
   });
   await prisma.patient.create({
     data: {
-      name: 'Lakshmi Devi', age: 62, sex: 'FEMALE', phone: '9000000002', preferredLanguage: 'te-IN',
+      name: 'Lakshmi Devi', age: 62, sex: 'FEMALE', phone: '9000000002', abhaId: '91000000000002', preferredLanguage: 'te-IN',
       village: 'Kothapalli', district: 'Nalgonda', state: 'Telangana',
       history: {
-        create: {
-          type: 'CONDITION', value: 'Hypertension', status: 'ACTIVE',
-          source: 'PATIENT_STATEMENT', confirmedByPatient: true,
-        },
+        create: [
+          {
+            type: 'CONDITION', value: 'Hypertension', status: 'ACTIVE',
+            source: 'PATIENT_STATEMENT', confirmedByPatient: true,
+          },
+          {
+            type: 'CONDITION', value: 'Knee arthritis', status: 'ACTIVE',
+            source: 'PATIENT_STATEMENT', confirmedByPatient: true,
+          },
+          {
+            type: 'MEDICATION', value: 'Amlodipine 5 mg, once a day', status: 'ACTIVE',
+            source: 'PATIENT_STATEMENT', confirmedByPatient: true,
+          },
+          {
+            type: 'ALLERGY', value: 'Sulfa medicines', status: 'ACTIVE',
+            source: 'PATIENT_STATEMENT', confirmedByPatient: true,
+          },
+        ],
       },
     },
   });

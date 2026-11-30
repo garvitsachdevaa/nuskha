@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextFor } from './next-for';
+import { loginAreaOf, nextFor } from './next-for';
 
 describe('nextFor (where to go after login)', () => {
   it('goes home when there is no next', () => {
@@ -20,5 +20,20 @@ describe('nextFor (where to go after login)', () => {
   });
   it('does not confuse a look-alike path with an area', () => {
     expect(nextFor('/boothy', '/patient')).toBe('/boothy');
+  });
+});
+
+describe('loginAreaOf (which login to show)', () => {
+  it('picks the part of the service from the page being opened', () => {
+    expect(loginAreaOf('/doctor')).toBe('doctor');
+    expect(loginAreaOf('/doctor/case/abc')).toBe('doctor');
+    expect(loginAreaOf('/gov/radar')).toBe('gov');
+    expect(loginAreaOf('/booth?x=1')).toBe('booth');
+    expect(loginAreaOf('/patient')).toBe('patient');
+  });
+  it('is null for pages outside the four parts, or no page', () => {
+    expect(loginAreaOf('/rx/abc')).toBeNull();
+    expect(loginAreaOf('/doctors')).toBeNull();
+    expect(loginAreaOf(null)).toBeNull();
   });
 });
