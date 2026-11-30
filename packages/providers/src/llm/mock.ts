@@ -15,6 +15,8 @@ import translate from './fixtures/translate.json';
 import considerations from './fixtures/considerations.json';
 import answerParser from './fixtures/answer-parser.json';
 import correction from './fixtures/correction.json';
+import romanize from './fixtures/romanize.json';
+import speakable from './fixtures/speakable.json';
 
 /**
  * Canned agent outputs, keyed by the `#agent:<name>` tag that starts every agent's system prompt.
@@ -37,6 +39,8 @@ export const MOCK_FIXTURES: Record<string, unknown> = {
   considerations,
   'answer-parser': answerParser,
   correction,
+  romanize,
+  speakable,
 };
 
 export function agentTag(system: string): string | null {

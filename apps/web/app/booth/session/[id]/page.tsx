@@ -7,7 +7,7 @@ import { KioskFlow } from './KioskFlow';
 export const dynamic = 'force-dynamic';
 
 export default async function BoothSessionPage({ params }: { params: Promise<{ id: string }> }) {
-  const auth = await getSession();
+  const auth = await getSession('booth');
   if (!auth || auth.kind !== 'staff' || auth.role !== 'OPERATOR') {
     redirect('/login?next=/booth');
   }

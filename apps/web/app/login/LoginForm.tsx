@@ -33,21 +33,6 @@ const WRONG_AREA: Record<StaffArea, string> = {
   booth: 'This login is only for health centre staff.',
 };
 
-/** Who each kind of account is, in the note shown when you're logged in as someone else. */
-const ACCOUNT_KIND: Record<string, string> = {
-  OPERATOR: 'health centre staff',
-  DOCTOR: 'a doctor',
-  GOV_ADMIN: 'a government official',
-  SURVEILLANCE_OFFICER: 'a government official',
-  PATIENT: 'a patient',
-};
-const NEEDED: Record<LoginArea, string> = {
-  booth: 'a health centre staff account',
-  doctor: 'a doctor account',
-  gov: 'a government account',
-  patient: 'your mobile number',
-};
-
 const DEMO_STAFF: { email: string; label: string; area: StaffArea }[] = [
   { email: 'operator@nuskha.dev', label: 'Booth operator · AAM Kothapalli', area: 'booth' },
   { email: 'operator.nalgonda@nuskha.dev', label: 'Booth operator · Jan Aushadhi Nalgonda', area: 'booth' },
@@ -92,22 +77,7 @@ export function LoginForm({ area }: { area: LoginArea | null }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
-  /** Already logged in as another kind of account (e.g. a doctor opening the booth): who. */
-  const [signedInAs, setSignedInAs] = useState<string | null>(null);
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
-
-  useEffect(() => {
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((m: { session: { kind: 'staff'; role: string } | { kind: 'patient' } | null }) => {
-        const s = m.session;
-        if (!s) return;
-        const role = s.kind === 'patient' ? 'PATIENT' : s.role;
-        const home = role === 'OPERATOR' ? 'booth' : role === 'DOCTOR' ? 'doctor' : role === 'PATIENT' ? 'patient' : 'gov';
-        if (area && home !== area) setSignedInAs(ACCOUNT_KIND[role] ?? null);
-      })
-      .catch(() => {});
-  }, [area]);
 
   useEffect(() => {
     fetch('/api/config')
@@ -267,11 +237,6 @@ export function LoginForm({ area }: { area: LoginArea | null }) {
 
   return (
     <div className="flex flex-col gap-5">
-      {signedInAs && area && (
-        <Callout tone="info">
-          You&apos;re logged in as {signedInAs}. To open this page, log in below with {NEEDED[area]}.
-        </Callout>
-      )}
 
       {patient ? patientForm : staffForm}
 

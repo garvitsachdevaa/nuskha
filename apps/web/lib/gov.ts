@@ -35,7 +35,7 @@ export const ROLE_LABEL: Record<GovRole, string> = { GOV_ADMIN: 'Health administ
 
 /** Server-side guard for a gov page. Wrong role → their gov home; not logged in → /login. */
 export async function requireGovPage(...roles: GovRole[]): Promise<{ role: GovRole; userId: string }> {
-  const s = await getSession();
+  const s = await getSession('gov');
   if (!s || s.kind !== 'staff' || (s.role !== 'GOV_ADMIN' && s.role !== 'SURVEILLANCE_OFFICER')) {
     redirect('/login?next=/gov');
   }

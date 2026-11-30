@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { ArrowRight, Building2, Landmark, Smartphone, Stethoscope, UserRound } from 'lucide-react';
 import { SystemStatus } from '@/components/SystemStatus';
 import { Wordmark } from '@/components/shared/Wordmark';
-import { getSession } from '@/lib/auth';
+import { getSessions } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,8 +19,8 @@ const ROLES = [
 
 export default async function OpsPage() {
   const demo = process.env.DEMO_MODE !== 'false';
-  const s = await getSession();
-  if (!demo && !(s && s.kind === 'staff')) notFound();
+  const staff = (await getSessions()).some((x) => x.kind === 'staff');
+  if (!demo && !staff) notFound();
   const roles = ROLES.filter((r) => demo || !r.demoOnly);
 
   return (

@@ -63,7 +63,7 @@ vi.mock('@nuskha/providers', () => ({
   },
 }));
 
-import { assignCase, slaSweep, _resetSlaState } from './routing';
+import { assignCase, pickDoctor, slaSweep, _resetSlaState } from './routing';
 
 // Mirrors the seed: Rao = GP (te/en/hi), Mehta = Cardiology (hi/en, on call), Iyer = Ortho (unavailable).
 function seed() {
@@ -209,5 +209,22 @@ describe('slaSweep', () => {
     expect(c.assignedDoctorId).not.toBe(first);
     const alerted = emits.filter((e) => e.event === 'case:new').map((e) => e.room);
     expect(alerted).toEqual(expect.arrayContaining(['doctor:mehta', 'doctor:oncall2']));
+  });
+});
+
+describe('pickDoctor never leaves a case unassigned while a doctor is available', () => {
+  const d = (id: string, specialties: string[], activeCount: number, maxQueue = 5) => ({ id, specialties, languages: ['hi-IN'], onCall: false, maxQueue, activeCount });
+  const c = { urgency: 'ROUTINE' as const, specialtyRequired: 'General Medicine', patientLanguage: 'hi-IN' };
+
+  it('the only general physician is full → still the general physician (right kind of doctor), over the limit', () => {
+    expect(pickDoctor(c, [d('rao', ['General Medicine'], 5), d('sharma', ['Paediatrics'], 2), d('begum', ['Dermatology'], 1)])?.id).toBe('rao');
+    expect(pickDoctor(c, [d('rao', ['General Medicine'], 7), d('kumar', ['General Medicine'], 6)])?.id).toBe('kumar');
+  });
+  it('no doctor of the right kind available → any available doctor with room, else the least busy', () => {
+    expect(pickDoctor(c, [d('sharma', ['Paediatrics'], 2), d('begum', ['Dermatology'], 1)])?.id).toBe('begum');
+    expect(pickDoctor(c, [d('sharma', ['Paediatrics'], 6), d('begum', ['Dermatology'], 5)])?.id).toBe('begum');
+  });
+  it('no doctor available at all → nobody (the routing job retries)', () => {
+    expect(pickDoctor(c, [])).toBeUndefined();
   });
 });

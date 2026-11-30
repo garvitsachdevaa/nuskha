@@ -9,7 +9,7 @@ export const LANG_COOKIE = 'nuskha_lang';
 
 /** Logged-in patient + UI language (their choice in the app, else their preferred language). */
 export async function patientPage() {
-  const s = await getSession();
+  const s = await getSession('patient');
   if (!s || s.kind !== 'patient') redirect('/login?next=/patient');
   const me = await patientProfile(s.patientId);
   if (!me) redirect('/login?next=/patient');

@@ -11,6 +11,7 @@ import {
   registerStt,
   registerTranslate,
   patientRules,
+  speakableText,
   translateForPatient,
   translateLinesForPatient,
   isProviderUnavailable,
@@ -225,5 +226,13 @@ describe('patient-aware translation', () => {
     expect(out).toEqual(['«hi-IN» No vomiting', '«hi-IN» Fever for 3 days']);
     expect(seen[0]).toEqual({ kind: 'points', addressee: { sex: 'MALE' } });
     expect(await translateForPatient('Hello', { to: 'en-IN', context: { kind: 'reply' } })).toBe('Hello');
+  });
+});
+
+describe('speakable text (what the voice reads)', () => {
+  it('English: units said in full; other languages with no AI available: unchanged', async () => {
+    expect(await speakableText('Pantoprazole 40 mg, syrup 5 ml', 'en-IN')).toBe('Pantoprazole 40 milligrams, syrup 5 millilitres');
+    process.env.LLM_PROVIDER = 'mock';
+    expect(await speakableText('Pan 40 mg रोज़', 'hi-IN')).toBe('Pan 40 mg रोज़');
   });
 });

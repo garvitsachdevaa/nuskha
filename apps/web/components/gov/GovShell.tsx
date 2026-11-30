@@ -142,7 +142,7 @@ export function GovShell({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onSelect={async () => {
-                    await fetch('/api/auth/logout', { method: 'POST' });
+                    await fetch('/api/auth/logout?area=gov', { method: 'POST' });
                     router.push('/login');
                     router.refresh();
                   }}

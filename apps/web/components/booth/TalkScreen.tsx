@@ -28,7 +28,9 @@ export function TalkScreen({
 }) {
   const { t, loading } = useBoothI18n();
   const { speak, playUrl } = useKiosk();
-  const fallbackFirst = t('booth.talk.chiefPrompt');
+  // The fixed opening question, shown at once (hand-written for en/hi/te). The server returns the same
+  // text with its audio; for other languages it returns the translation, which then replaces this.
+  const fallbackFirst = t('booth.talk.openingStory');
   const [opening, setOpening] = useState<string | null>(null);
   const first = opening ?? fallbackFirst;
   const [bubbles, setBubbles] = useState<Bubble[]>([]);

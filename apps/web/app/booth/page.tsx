@@ -10,7 +10,7 @@ import { BoothHome } from './BoothHome';
 export const dynamic = 'force-dynamic';
 
 export default async function BoothPage() {
-  const session = await getSession();
+  const session = await getSession('booth');
   if (!session || session.kind !== 'staff' || session.role !== 'OPERATOR') {
     redirect('/login?next=/booth');
   }
