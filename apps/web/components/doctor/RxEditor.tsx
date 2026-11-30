@@ -52,10 +52,19 @@ const COMMON_DANGER_SIGNS = [
 ];
 
 const CHECK_TEXT: Record<string, string> = {
-  UNKNOWN_MEDICINE: 'Not in the medicine list. Pick a medicine from the list.',
-  NOT_ALLOWED_IN_TELECONSULT: 'Cannot be prescribed in a teleconsultation.',
-  NEEDS_VIDEO_OR_FOLLOWUP: 'Not allowed in this consult mode. Needs a video consult (or a follow-up).',
+  UNKNOWN_MEDICINE: 'Not in the approved medicine list',
+  NOT_ALLOWED_IN_TELECONSULT: 'Not allowed in any teleconsultation',
+  NEEDS_VIDEO_OR_FOLLOWUP: 'Not allowed on this consult',
 };
+
+/** What a blocked row means and what the doctor can do (Telemedicine Practice Guidelines, R10). */
+function checkHelp(reason: string, category: string | null | undefined): string {
+  if (reason === 'UNKNOWN_MEDICINE') return 'Type a few letters of the generic or brand name and pick it from the suggestions, or remove this row.';
+  if (reason === 'NOT_ALLOWED_IN_TELECONSULT') return 'This medicine needs an in-person visit. Remove it.';
+  if (category === 'LIST_B') return 'List B medicines can only be continued on a follow-up visit for a patient already taking them. Remove it, or switch to a video consult.';
+  if (category === 'LIST_A') return 'List A medicines need a video consult on a first visit; without video only over-the-counter (List O) medicines are allowed. Remove it, or switch to a video consult.';
+  return 'Remove it, or switch to a video consult.';
+}
 const BLOCKER_TEXT: Record<string, string> = {
   NO_ITEMS: 'Add at least one medicine.',
   ROW_NOT_CONFIRMED: 'Confirm every row',
@@ -290,17 +299,23 @@ export function RxEditor({
   const needsBackTranslationCheck = !!rx?.preview?.backTranslation && !rx.previewStale && !dirty;
   // Client mirror of the server's sign blockers + the back-translation tick, so Sign is never a button
   // that fails. The server still enforces every blocker (R10 per-row checks included).
-  const checklist: { label: string; done: boolean }[] =
+  // Each item says where to go to fix it (clicking an unfinished item scrolls there).
+  const firstRow = (bad: (r: Row) => boolean) => {
+    const r = form?.rows.find(bad);
+    return r ? `rx-row-${r.key}` : 'rx-medicines';
+  };
+  const checklist: { label: string; done: boolean; target: string }[] =
     !rx || !form
       ? []
       : [
-          { label: 'At least one medicine', done: form.rows.length > 0 },
-          { label: 'Every row confirmed', done: form.rows.length > 0 && form.rows.every((r) => r.confirmedByDoctor) },
-          { label: 'All medicines allowed (R10)', done: !rx.items.some((i) => !i.check.ok) },
-          { label: 'Patient instructions previewed', done: !!rx.preview && !rx.previewStale && !dirty },
-          ...(rx.preview?.backTranslation ? [{ label: 'Back-translation checked', done: btChecked && needsBackTranslationCheck }] : []),
-          { label: 'Signature on file', done: rx.doctor.hasSignature },
+          { label: 'At least one medicine', done: form.rows.length > 0, target: 'rx-medicines' },
+          { label: 'Every row confirmed', done: form.rows.length > 0 && form.rows.every((r) => r.confirmedByDoctor), target: firstRow((r) => !r.confirmedByDoctor) },
+          { label: 'All medicines allowed (R10)', done: !rx.items.some((i) => !i.check.ok), target: firstRow((r) => !rx.items.find((i) => i.id === r.id)?.check.ok) },
+          { label: 'Patient instructions previewed', done: !!rx.preview && !rx.previewStale && !dirty, target: 'rx-preview-button' },
+          ...(rx.preview?.backTranslation ? [{ label: 'Back-translation checked', done: btChecked && needsBackTranslationCheck, target: 'rx-backtranslation' }] : []),
+          { label: 'Signature on file', done: rx.doctor.hasSignature, target: 'rx-signature' },
         ];
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const ready = checklist.length > 0 && checklist.every((c) => c.done);
   const step = !rx ? 0 : signed ? 3 : rx.preview && !rx.previewStale && !dirty ? 2 : 1;
 
@@ -397,8 +412,19 @@ export function RxEditor({
                 </Callout>
               )}
 
-              <section className="flex flex-col gap-3">
-                <h3 className="text-title font-semibold">Medicines</h3>
+              <section id="rx-medicines" className="flex scroll-mt-4 flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-title font-semibold">Medicines</h3>
+                  {!signed && form.rows.some((r) => !r.confirmedByDoctor && !rx.items.find((i) => i.id === r.id)?.unclear) && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => edit((f) => ({ ...f, rows: f.rows.map((r) => (rx.items.find((i) => i.id === r.id)?.unclear ? r : { ...r, confirmedByDoctor: true })) }))}
+                    >
+                      <CircleCheck aria-hidden /> Confirm all rows I checked
+                    </Button>
+                  )}
+                </div>
                 {form.rows.map((row) => (
                   <RxRow
                     key={row.key}
@@ -491,7 +517,11 @@ export function RxEditor({
 
               {rx.preview && <PreviewPanel rx={rx} checked={btChecked} onChecked={setBtChecked} disabled={signed || rx.previewStale || dirty} />}
 
-              {!signed && !rx.doctor.hasSignature && <SignaturePad onSave={saveSignature} />}
+              {!signed && !rx.doctor.hasSignature && (
+                <div id="rx-signature" className="scroll-mt-4">
+                  <SignaturePad onSave={saveSignature} />
+                </div>
+              )}
 
               {blockers.length > 0 && (
                 <Callout tone="critical" title="Cannot sign yet">
@@ -532,15 +562,24 @@ export function RxEditor({
           <ul className="me-auto flex flex-wrap gap-x-3 gap-y-1 text-small" aria-label="Ready to sign checklist">
             {checklist.map((c) => (
               <li key={c.label} className={cn('inline-flex items-center gap-1', c.done ? 'text-success' : 'text-muted-foreground')}>
-                {c.done ? <CircleCheck aria-hidden className="size-4" /> : <Circle aria-hidden className="size-4" />}
-                {c.label}
+                {c.done ? (
+                  <>
+                    <CircleCheck aria-hidden className="size-4" />
+                    {c.label}
+                  </>
+                ) : (
+                  <button type="button" onClick={() => jump(c.target)} className="inline-flex items-center gap-1 underline decoration-dotted underline-offset-2 hover:text-foreground">
+                    <Circle aria-hidden className="size-4" />
+                    {c.label}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
           <Button variant="secondary" onClick={() => void save()} disabled={!!busy || !dirty}>
             Save draft
           </Button>
-          <Button variant="secondary" onClick={() => void preview()} disabled={!!busy || form?.rows.length === 0}>
+          <Button id="rx-preview-button" variant="secondary" onClick={() => void preview()} disabled={!!busy || form?.rows.length === 0}>
             <Eye aria-hidden /> {rx.preview && !rx.previewStale && !dirty ? 'Preview again' : 'Preview for patient'}
           </Button>
           <ConfirmDialog
@@ -626,7 +665,7 @@ function RxRow({
   ];
 
   return (
-    <div className={cn('rounded-lg border bg-card p-3', unclear ? 'border-priority-border border-s-4 border-s-priority' : 'border-border', row.confirmedByDoctor && 'border-success-border')}>
+    <div id={`rx-row-${row.key}`} className={cn('scroll-mt-4 rounded-lg border bg-card p-3', unclear ? 'border-priority-border border-s-4 border-s-priority' : 'border-border', row.confirmedByDoctor && 'border-success-border')}>
       <div className="grid gap-3 md:grid-cols-12">
         <label className="flex flex-col gap-1 text-caption font-medium text-secondary-foreground md:col-span-4">
           Medicine (generic)
@@ -752,7 +791,9 @@ function RxRow({
               <>
                 <StatusPill tone="emergency" icon={Ban}>
                   {CHECK_TEXT[check.reason]}
+                  {view?.category && check.reason === 'NEEDS_VIDEO_OR_FOLLOWUP' ? ` (${view.category.replace('_', ' ')})` : ''}
                 </StatusPill>
+                <span className="basis-full text-small text-secondary-foreground">{checkHelp(check.reason, view?.category)}</span>
                 {check.reason === 'NEEDS_VIDEO_OR_FOLLOWUP' && !disabled && (
                   <Button size="sm" variant="secondary" onClick={onStartVideo}>
                     <Video aria-hidden /> Switch to video
@@ -828,7 +869,7 @@ function PreviewPanel({ rx, checked, onChecked, disabled }: { rx: RxView; checke
           </div>
         </div>
         {p.backTranslation && (
-          <label className="flex items-center gap-2 text-body font-medium">
+          <label id="rx-backtranslation" className="flex scroll-mt-4 items-center gap-2 text-body font-medium">
             <Checkbox checked={checked} disabled={disabled} onCheckedChange={(v) => onChecked(v === true)} />I checked the back-translation and it says what I meant
           </label>
         )}

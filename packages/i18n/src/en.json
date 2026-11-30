@@ -239,7 +239,8 @@
       "assistant": "Nuskha assistant (AI)",
       "aiVoice": "AI voice",
       "done": "I'm done",
-      "takeYourTime": "Take your time. Tap “I'm done” when you have told everything."
+      "takeYourTime": "Take your time. Tap “I'm done” when you have told everything.",
+      "openingStory": "Please tell me about your health problem in your own words, all in one go. Say what is troubling you, where in the body, and since when. Say if it is getting better or worse, and what makes it better or worse. Tell me about any other problems you have noticed, any long-term illness, the medicines you take, and any allergies. Take your time and speak clearly."
     },
     "vitalsTitle": "Health checks",
     "reports": {

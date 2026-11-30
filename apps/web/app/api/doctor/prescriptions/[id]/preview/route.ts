@@ -93,25 +93,27 @@ export const POST = withKeyHandling(async (_req: Request, ctx: RouteContext<'/ap
     }
   }
 
-  // 3. English back-translation so the doctor can check the patient text.
-  let backTranslation: RxPreview['backTranslation'] = null;
-  if (translationAvailable && lang !== 'en-IN') {
-    const final = out;
-    const back = await orNotice(async () => {
-      const t = (s: string) => (s ? translateText(s, lang, 'en-IN') : Promise.resolve(s));
-      return {
-        advice: await t(final.advicePatient),
-        items: await Promise.all(final.items.map(async (i) => ({ id: i.id, text: await t(i.instructionsPatient) }))),
-        dangerSigns: await Promise.all(final.dangerSignsPatient.map(t)),
-      };
-    });
-    if (back.notice) notices.push({ ...back.notice, feature: 'English back-translation' });
-    else backTranslation = back.value;
-  }
-
-  // 4. Audio of the whole explanation (cached). Missing TTS → no audio.
+  // 3 + 4 together (neither needs the other): the English back-translation for the doctor to check,
+  // and the audio of the whole explanation (cached; missing TTS → no audio).
+  const final = out;
   const spokenLang: LangCode = translationAvailable ? lang : 'en-IN';
-  const audio = await orNotice(() => cachedTts(out.callSegments.map((s) => s.text).join(' '), spokenLang));
+  const [back, audio] = await Promise.all([
+    translationAvailable && lang !== 'en-IN'
+      ? orNotice(async () => {
+          const t = (s: string) => (s ? translateText(s, lang, 'en-IN') : Promise.resolve(s));
+          const [advice, items, dangerSigns] = await Promise.all([
+            t(final.advicePatient),
+            Promise.all(final.items.map(async (i) => ({ id: i.id, text: await t(i.instructionsPatient) }))),
+            Promise.all(final.dangerSignsPatient.map(t)),
+          ]);
+          return { advice, items, dangerSigns };
+        })
+      : Promise.resolve(null),
+    orNotice(() => cachedTts(final.callSegments.map((s) => s.text).join(' '), spokenLang)),
+  ]);
+  let backTranslation: RxPreview['backTranslation'] = null;
+  if (back?.notice) notices.push({ ...back.notice, feature: 'English back-translation' });
+  else if (back) backTranslation = back.value ?? null;
   if (audio.notice) notices.push({ ...audio.notice, feature: 'Spoken explanation audio' });
 
   const preview: RxPreview = {

@@ -40,7 +40,7 @@ describe('rx-structurer', () => {
 describe('patient-explainer validation (R1/R5)', () => {
   const good = {
     advicePatient: 'నూనె పదార్థాలు తినవద్దు.',
-    items: [{ id: 'i1', instructionsPatient: 'Pantoprazole (acidity) ...' }],
+    items: [{ id: 'i1', instructionsPatient: 'Pantoprazole (acidity) ... Pan దొరకకపోతే Pantocid.' }], // R5: the allowed alternative is told
     dangerSignsPatient: ['...'],
     callSegments: [{ id: 'med_i1', text: 'Pantoprazole ...' }, { id: 'closing', text: 'ధన్యవాదాలు' }],
   };
@@ -84,5 +84,27 @@ describe('templateExplanation (no keys)', () => {
   it('never says "no need to visit"', () => {
     const all = JSON.stringify(templateExplanation(input)).toLowerCase();
     expect(all).not.toMatch(/no need (to|for) (visit|a doctor|doctor)/);
+  });
+});
+
+describe('patient explanation: script and alternatives checks', () => {
+  const none = () => null;
+  const base = {
+    advicePatient: '',
+    items: [{ id: 'i1', instructionsPatient: 'Pan (ఆమ్లత్వం) 40 mg టాబ్లెట్ ఉదయం వేసుకోండి. Pan దొరకకపోతే Pantocid వేసుకోండి.' }],
+    dangerSignsPatient: [],
+    callSegments: [{ id: 'closing', text: 'ధన్యవాదాలు.' }],
+  };
+  const input = { language: 'te-IN', items: [{ allowedAlternatives: ['Pantocid'] }] } as unknown as Parameters<typeof validateExplainer>[3];
+  it('accepts Telugu with English medicine names', () => {
+    expect(validateExplainer(base, ['i1'], none, input)).toEqual({ ok: true });
+  });
+  it('rejects a Hindi word inside Telugu', () => {
+    const mixed = { ...base, items: [{ id: 'i1', instructionsPatient: 'अगर Pan దొరకకపోతే Pantocid వేసుకోండి.' }] };
+    expect(validateExplainer(mixed, ['i1'], none, input)).toEqual({ ok: false, reason: 'MIXED_SCRIPT:अ' });
+  });
+  it('rejects an explanation that leaves out an allowed alternative (R5)', () => {
+    const missing = { ...base, items: [{ id: 'i1', instructionsPatient: 'Pan (ఆమ్లత్వం) 40 mg టాబ్లెట్ ఉదయం వేసుకోండి.' }] };
+    expect(validateExplainer(missing, ['i1'], none, input)).toEqual({ ok: false, reason: 'MISSING_ALTERNATIVE:Pantocid' });
   });
 });

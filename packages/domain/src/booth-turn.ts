@@ -1,6 +1,7 @@
 import { prisma } from '@nuskha/db';
 import type { LangCode, UtteranceResponse } from '@nuskha/contracts';
 import { providers, translateForPatient, translateLinesForPatient } from '@nuskha/providers';
+import { boothText } from '@nuskha/i18n';
 import {
   evaluateRedFlags,
   categoriesFor,
@@ -665,6 +666,23 @@ export async function handleTurn(args: HandleTurnArgs): Promise<UtteranceRespons
  * The single detailed opening question for the structured intake, in the patient's language.
  * Spoken once when the conversation starts; later calls return the same prompt (idempotent).
  */
+const OPENING_KEY = 'booth.talk.openingStory';
+/** Translations of the opening for languages without a hand-written one, made once per language. */
+const openingCache = new Map<string, Promise<string>>();
+
+/** The opening question in the patient's language: hand-written if we have it, else translated once. */
+export async function openingText(lang: LangCode): Promise<string> {
+  const own = boothText(lang, OPENING_KEY);
+  if (lang === 'en-IN' || own !== boothText('en-IN', OPENING_KEY)) return own;
+  let pending = openingCache.get(lang);
+  if (!pending) {
+    pending = translateForPatient(STRUCTURED_INTAKE_OPENING_EN, { to: lang, context: { kind: 'reply' } });
+    openingCache.set(lang, pending);
+    pending.catch(() => openingCache.delete(lang)); // a failed translation is retried next time
+  }
+  return pending;
+}
+
 export async function openingPrompt(args: {
   sessionId: string;
   saveFile: SaveFile;
@@ -681,7 +699,12 @@ export async function openingPrompt(args: {
   });
   if (existing) return { text: existing.textOriginal, audioUrl: existing.audioUrl ?? '', state: session.state };
   if (session.state !== 'CHIEF_COMPLAINT') return { text: '', audioUrl: '', state: session.state };
-  const { replyText, replyAudioUrl } = await speakReply(STRUCTURED_INTAKE_OPENING_EN, lang, args.saveFile, patientCtxOf(session));
+  // A fixed script, not an AI call per visit: the same text every time, so its audio is made once per
+  // language and then reused (instant). Hand-written for en/hi/te; other languages translated once.
+  const replyText = await openingText(lang);
+  const tts = await providers.tts().tts(replyText, { language: lang });
+  const ext = tts.mimeType.includes('mpeg') ? 'mp3' : tts.mimeType.includes('ogg') ? 'ogg' : 'wav';
+  const replyAudioUrl = await args.saveFile(tts.audio, ext, 'audio');
   await saveUtterance({
     sessionId: args.sessionId,
     speaker: 'AI',

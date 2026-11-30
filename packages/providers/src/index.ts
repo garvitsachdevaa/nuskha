@@ -23,6 +23,7 @@ export { MOCK_STT_FIXTURES, silentWav } from './speech/mock';
 
 export type { SpeechToText, TextToSpeech, Translator, SttResult, TranslateContext } from './speech/types';
 export { translateForPatient, translateLinesForPatient } from './speech/patient-translate';
+export { speakableText } from './speech/speakable';
 export { patientRules } from './speech/llm-translate';
 export type { LlmProvider, LlmJsonArgs } from './llm/types';
 export type { TelephonyProvider, CallSegment, Gather } from './telephony/types';

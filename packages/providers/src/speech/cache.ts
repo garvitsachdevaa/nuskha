@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TextToSpeech } from './types';
+import { speakableText } from './speakable';
 
 const extFor = (mimeType: string): string =>
   mimeType.includes('mpeg') ? 'mp3' : mimeType.includes('ogg') ? 'ogg' : 'wav';
@@ -10,12 +11,16 @@ function ttsDir(): string {
   return join(process.env.STORAGE_DIR || './storage', 'tts');
 }
 
-/** Wrap a TextToSpeech so identical (provider, language, voice, text) returns the stored audio file. */
+/**
+ * Wrap a TextToSpeech so identical (provider, language, voice, text) returns the stored audio file.
+ * On a miss, the text is first made speakable (medicine names and units in the patient's script), so
+ * every spoken output (booth, preview, calls, reminders) pronounces them properly.
+ */
 export function cachedTts(provider: string, inner: TextToSpeech): TextToSpeech {
   return {
     async tts(text, opts) {
       const key = createHash('sha256')
-        .update(JSON.stringify({ provider, language: opts.language, voice: opts.voice ?? '', text }))
+        .update(JSON.stringify({ provider, language: opts.language, voice: opts.voice ?? '', text, speech: 2 })) // 2: speakable text
         .digest('hex');
       const dir = ttsDir();
       await mkdir(dir, { recursive: true });
@@ -32,7 +37,7 @@ export function cachedTts(provider: string, inner: TextToSpeech): TextToSpeech {
         }
       }
 
-      const res = await inner.tts(text, opts);
+      const res = await inner.tts(await speakableText(text, opts.language), opts);
       const file = join(dir, `${key}.${extFor(res.mimeType)}`);
       try {
         await writeFile(file, res.audio);

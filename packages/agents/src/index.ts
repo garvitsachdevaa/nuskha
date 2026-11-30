@@ -34,7 +34,7 @@ export {
   type CaseSource,
   type CrossQuestionResult,
 } from './cross-question';
-export { structureDictation } from './rx-structurer';
+export { romanizeDictation, structureDictation } from './rx-structurer';
 export {
   explainPrescription,
   validateExplainer,

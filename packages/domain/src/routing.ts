@@ -41,13 +41,19 @@ export function pickDoctor(
   }
 
   const speaks = (d: DoctorCandidate) => Number(d.languages.includes(c.patientLanguage));
-  const fits = (spec: string) =>
-    doctors
-      .filter((d) => d.specialties.includes(spec) && d.activeCount < d.maxQueue)
-      // language overlap first, then shortest queue
-      .sort((a, b) => speaks(b) - speaks(a) || byQueue(a, b));
+  const best = (list: DoctorCandidate[]) => [...list].sort((a, b) => speaks(b) - speaks(a) || byQueue(a, b))[0];
+  const hasRoom = (d: DoctorCandidate) => d.activeCount < d.maxQueue;
+  const knows = (spec: string) => (d: DoctorCandidate) => d.specialties.includes(spec);
+  const right = (d: DoctorCandidate) => knows(c.specialtyRequired)(d) || knows(GP_SPECIALTY)(d);
 
-  return fits(c.specialtyRequired)[0] ?? fits(GP_SPECIALTY)[0]; // GP fallback
+  // A case must reach a doctor whenever one is available; waiting unassigned means no doctor sees it.
+  return (
+    best(doctors.filter((d) => knows(c.specialtyRequired)(d) && hasRoom(d))) ?? // 1. the right specialist with room
+    best(doctors.filter((d) => knows(GP_SPECIALTY)(d) && hasRoom(d))) ?? //        2. a general physician with room
+    best(doctors.filter(right)) ?? //                                               3. the right kind of doctor, over the limit
+    best(doctors.filter(hasRoom)) ?? //                                             4. no such doctor available: anyone with room
+    best(doctors) //                                                                5. … or anyone available
+  );
 }
 
 // ---------------------------------------------------------------------------

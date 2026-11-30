@@ -85,7 +85,7 @@ export {
 } from './followup';
 export { canTransition, assertTransition, type State } from './session-machine';
 export { emptyContext, readContext, type BoothContext } from './booth-context';
-export { handleTurn, enterEmergency, openingPrompt } from './booth-turn';
+export { handleTurn, enterEmergency, openingPrompt, openingText } from './booth-turn';
 export type { TurnInput, HandleTurnArgs, SaveFile, EmergencyCite } from './booth-turn';
 export {
   buildCaseBundle,

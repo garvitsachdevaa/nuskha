@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma, type Prisma } from '@nuskha/db';
 import { guardDictatedDraft } from '@nuskha/domain';
-import { structureDictation } from '@nuskha/agents';
+import { romanizeDictation, structureDictation } from '@nuskha/agents';
 import { providers } from '@nuskha/providers';
 import type { LangCode } from '@nuskha/contracts';
 import { withKeyHandling } from '@/lib/api';
@@ -53,9 +53,13 @@ export const POST = withKeyHandling(async (req: Request, ctx: RouteContext<'/api
   if (!text) return NextResponse.json({ error: 'EMPTY_DICTATION' }, { status: 400 });
   if (text.length > 5000) return NextResponse.json({ error: 'DICTATION_TOO_LONG' }, { status: 400 });
 
-  // 2. Structure (only what was said), then the R1/R5 guards against the transcript.
-  const draft = await structureDictation(text);
-  const guarded = guardDictatedDraft(draft, text);
+  // 2. Structure (only what was said), then the R1/R5 guards against the transcript. A dictation in
+  //    Hindi/Telugu script is also checked in English letters ("पैन 40" → "Pan 40"), made alongside.
+  const [draft, latin] = await Promise.all([
+    structureDictation(text),
+    romanizeDictation(text).catch(() => null),
+  ]);
+  const guarded = guardDictatedDraft(draft, latin ? `${text}\n${latin}` : text);
 
   // 3. Save as the case's DRAFT (a new dictation replaces the previous draft rows).
   const rxId = await prisma.$transaction(async (tx) => {
