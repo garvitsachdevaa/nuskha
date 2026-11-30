@@ -28,7 +28,9 @@
       "history": "Visits",
       "reminders": "Reminders",
       "access": "Access",
-      "book": "Book"
+      "book": "Book",
+      "prescriptions": "Prescriptions",
+      "profile": "Profile"
     },
     "today": {
       "title": "Today's medicines",
@@ -40,10 +42,19 @@
       "summaryNone": "You have no medicines due today.",
       "summary": "You have {n} medicine times today.",
       "item": "At {time}: {medicines}.",
-      "calling": "Calling now"
+      "calling": "Calling now",
+      "nextDose": "Next medicine",
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "night": "Night",
+      "takenNote": "Marked as taken",
+      "dangerStrip": "Feeling worse or a danger sign? Call 108 now.",
+      "rxReady": "Your prescription from {doctor} ({date}) has {n} medicine(s).",
+      "viewRx": "View prescription",
+      "turnOnReminders": "Reminder calls"
     },
     "history": {
-      "title": "Your visits",
+      "title": "Your prescriptions",
       "none": "No visits yet.",
       "visit": "Visit on {date}",
       "doctor": "Doctor",
@@ -59,7 +70,13 @@
       "open": "Open",
       "summary": "You have {n} visits.",
       "beforeFood": "Before food",
-      "afterFood": "After food"
+      "afterFood": "After food",
+      "signedBy": "Signed by {doctor}",
+      "showPharmacist": "Show to pharmacist",
+      "pharmacistHint": "Show this code at the medicine counter. They can check it is real.",
+      "translatedByAi": "Translated by AI",
+      "waitingTitle": "Visit at {place}",
+      "close": "Close"
     },
     "reminders": {
       "title": "Reminder calls",
@@ -72,7 +89,9 @@
       "save": "Save time",
       "saved": "Saved",
       "summaryOn": "Reminder calls are on.",
-      "summaryOff": "Reminder calls are stopped."
+      "summaryOff": "Reminder calls are stopped.",
+      "stopTitle": "Stop reminder calls?",
+      "stopBody": "You will not get phone calls to remind you about your medicines."
     },
     "access": {
       "title": "Who can see your records",
@@ -82,7 +101,11 @@
       "requests": "Doctors asking to see your records",
       "allow": "Allow",
       "deny": "Don't allow",
-      "summary": "{n} doctors can see your records."
+      "summary": "{n} doctors can see your records.",
+      "canSeeFor": "Can see your records {time}",
+      "revokeTitle": "Remove access for {doctor}?",
+      "revokeBody": "This doctor will no longer see your records. Your records are kept safely.",
+      "removed": "Access removed"
     },
     "book": {
       "title": "Book a visit",
@@ -95,7 +118,20 @@
       "confirm": "Book",
       "booked": "Booked for {time}",
       "upcoming": "Your bookings",
-      "summary": "Choose the doctor, the place and the time, then press Book."
+      "summary": "Choose the doctor, the place and the time, then press Book.",
+      "reviewTitle": "Check your booking",
+      "change": "Change"
+    },
+    "govLine": "Govt. of Telangana · Free teleconsultation",
+    "shownInEnglish": "Shown in English for now",
+    "call108": "Call 108",
+    "cancel": "Cancel",
+    "profile": {
+      "title": "Profile",
+      "reminders": "Reminder calls",
+      "access": "Who can see your records",
+      "language": "Language",
+      "logout": "Log out"
     }
   },
   "booth": {
