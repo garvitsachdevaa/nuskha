@@ -37,6 +37,8 @@ export function TalkScreen({
   const [readBack, setReadBack] = useState<{ text: string; field: string } | null>(null);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // The patient pressed "Change" on their points: the next answer is a correction, which can be long.
+  const [correcting, setCorrecting] = useState(false);
   const chatRef = useRef<HTMLDivElement | null>(null);
   const greeted = useRef(false);
 
@@ -80,11 +82,14 @@ export function TalkScreen({
     await handle(await postUtteranceAudio(sessionId, blob));
   }
   async function sendTap(answer: string) {
+    setCorrecting(readBack?.field === 'summary' && answer === 'NO');
     setBusy(true);
     await handle(await postTap(sessionId, answer));
   }
 
   const all: Bubble[] = [{ who: 'ai', text: first }, ...bubbles];
+  // The whole story (first answer) and corrections get the patient mic: longer pauses + "I'm done".
+  const longAnswer = !bubbles.some((b) => b.who === 'patient') || correcting;
 
   return (
     <div className="flex h-full w-full max-w-4xl flex-col gap-5">
@@ -137,7 +142,7 @@ export function TalkScreen({
         <ReadBackCard heard={readBack.text} onYes={() => void sendTap('YES')} onChange={() => void sendTap('NO')} busy={busy} />
       ) : voiceAvailable ? (
         <div className="flex justify-center pb-2">
-          <VoiceOrb onAudio={(b) => void sendAudio(b)} busy={busy} />
+          <VoiceOrb onAudio={(b) => void sendAudio(b)} busy={busy} long={longAnswer} />
         </div>
       ) : (
         <form

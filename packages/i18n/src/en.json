@@ -224,7 +224,9 @@
       "speaking": "Speaking",
       "you": "You",
       "assistant": "Nuskha assistant (AI)",
-      "aiVoice": "AI voice"
+      "aiVoice": "AI voice",
+      "done": "I'm done",
+      "takeYourTime": "Take your time. Tap “I'm done” when you have told everything."
     },
     "vitalsTitle": "Health checks",
     "reports": {
