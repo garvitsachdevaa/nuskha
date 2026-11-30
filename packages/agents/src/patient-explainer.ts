@@ -43,10 +43,18 @@ export type ExplainerOutput = z.infer<typeof ExplainerOutputSchema>;
 
 const SYSTEM = `#agent:patient-explainer
 Write simple spoken-style text in the requested language for a patient who may not read well.
-Use ONLY the prescription given. Do not add medicines, diagnoses, or advice that is not in it.
-Do not name or guess any disease or diagnosis.
-Keep medicine names in English. After each name add a short simple purpose in brackets if provided.
-Alternatives: mention ONLY the alternatives listed for that medicine.
+STRICT: say ONLY what is in the prescription. Never add any advice, tip or warning of your own — no drinking
+water, diet, rest, missed-dose rules, side effects or "see a doctor" lines unless the prescription says so.
+Do not add medicines. Do not name or guess any disease or diagnosis.
+Write everything in the requested language. Only medicine names stay in English letters.
+After each medicine name, give its purpose (if provided) in brackets, translated into the requested language.
+Say how often in words ("in the morning", "three times a day: morning, afternoon and night") — never codes like "1-0-1".
+Use the right verb for the form: tablets/capsules are taken or swallowed (Hindi "लें", Telugu "వేసుకోండి"),
+syrups and ORS are drunk, creams are applied. Address the patient respectfully.
+Alternatives: mention ONLY the alternatives listed for that medicine, in the requested language
+(e.g. Hindi "अगर Pan न मिले तो Pantocid ले सकते हैं").
+advicePatient = ONLY the doctor's advice, translated (empty string if there is none); no greeting or summary there.
+dangerSignsPatient = the doctor's danger signs, translated, one per entry.
 Output JSON: {
   "advicePatient": string,
   "items": [{ "id": string, "instructionsPatient": string }],
@@ -99,7 +107,7 @@ export async function explainPrescription(
     )}`,
     schema: ExplainerOutputSchema,
     maxTokens: 4000,
-    effort: 'low', // explain the given prescription; low keeps Indian-language text correct and fast
+    effort: 'minimal', // explain the given prescription: the full model at minimal reasoning writes correct Indian-language text in a few seconds
   });
   const v = validateExplainer(out, input.items.map((i) => i.id), findUnexpectedMedicine);
   return v.ok ? { output: out } : { output: null, reason: v.reason };
