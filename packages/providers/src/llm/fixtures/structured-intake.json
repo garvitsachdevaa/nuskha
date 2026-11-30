@@ -1,0 +1,136 @@
+{
+  "__variants": [
+    {
+      "match": [
+        "rash",
+        "red spots",
+        "దద్దుర్లు",
+        "चकत्ते"
+      ],
+      "output": {
+        "symptoms": [
+          {
+            "name": "fever",
+            "site": null,
+            "duration": "2 days",
+            "severity": "moderate",
+            "onset": "sudden",
+            "pattern": "high in the evening"
+          },
+          {
+            "name": "rash",
+            "site": "body",
+            "duration": "1 day",
+            "severity": "mild",
+            "onset": "after fever",
+            "pattern": "red spots"
+          }
+        ],
+        "associated": [
+          "rash"
+        ],
+        "negatives": [],
+        "history": [],
+        "medicines": [],
+        "allergies": [],
+        "followUps": [
+          {
+            "source": "generated",
+            "id": "gen_fever_drinking",
+            "textEn": "Are you able to eat and drink normally?",
+            "answerType": "YES_NO",
+            "choices": null,
+            "reason": "Hydration"
+          },
+          {
+            "source": "generated",
+            "id": "gen_fever_family",
+            "textEn": "Is anyone else at home sick with fever?",
+            "answerType": "YES_NO",
+            "choices": null,
+            "reason": "Possible cluster"
+          }
+        ],
+        "points": [
+          "Fever for 2 days, high in the evening",
+          "Red spots on the body since yesterday"
+        ]
+      }
+    },
+    {
+      "match": [
+        "chest heaviness"
+      ],
+      "output": {
+        "symptoms": [
+          {
+            "name": "chest heaviness",
+            "site": "chest",
+            "duration": "since morning",
+            "severity": null,
+            "onset": "sudden",
+            "pattern": null
+          }
+        ],
+        "associated": [],
+        "negatives": [],
+        "history": [],
+        "medicines": [],
+        "allergies": [],
+        "followUps": [
+          {
+            "source": "generated",
+            "id": "gen_heaviness_spread",
+            "textEn": "Does the heaviness spread to your arm, jaw or back?",
+            "answerType": "YES_NO",
+            "choices": null,
+            "reason": "Safety detail for chest symptoms"
+          }
+        ],
+        "points": [
+          "Chest heaviness since this morning",
+          "Started suddenly"
+        ]
+      }
+    }
+  ],
+  "__default": {
+    "symptoms": [
+      {
+        "name": "chest burning",
+        "site": "chest",
+        "duration": "3 days",
+        "severity": "moderate",
+        "onset": "gradual",
+        "pattern": "worse after food"
+      }
+    ],
+    "associated": [],
+    "negatives": [],
+    "history": [],
+    "medicines": [],
+    "allergies": [],
+    "followUps": [
+      {
+        "source": "generated",
+        "id": "gen_chest_food",
+        "textEn": "Is the burning worse after you eat?",
+        "answerType": "YES_NO",
+        "choices": null,
+        "reason": "Confirms the pattern"
+      },
+      {
+        "source": "generated",
+        "id": "gen_chest_medicine",
+        "textEn": "Do you take any medicine for it?",
+        "answerType": "YES_NO",
+        "choices": null,
+        "reason": "Current medicines"
+      }
+    ],
+    "points": [
+      "Chest burning for 3 days",
+      "Worse after food"
+    ]
+  }
+}

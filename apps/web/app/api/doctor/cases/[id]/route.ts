@@ -3,7 +3,7 @@ import { prisma } from '@nuskha/db';
 import { CasePackageSchema, DoctorOnlyConsiderationsSchema } from '@nuskha/contracts';
 import { withKeyHandling } from '@/lib/api';
 import type { CaseView } from '@/components/doctor/types';
-import { activeGrant } from '@nuskha/domain';
+import { activeGrant, readContext } from '@nuskha/domain';
 import { audit } from '@/lib/audit';
 import { requireDoctor } from '../../_lib/doctor-auth';
 
@@ -72,6 +72,17 @@ export const GET = withKeyHandling(async (_req: Request, ctx: RouteContext<'/api
   const cons = c.considerations == null ? null : DoctorOnlyConsiderationsSchema.safeParse(c.considerations);
   if (cons && !cons.success) console.warn(`[doctor] case ${id}: considerations failed validation`);
 
+  // The points the patient confirmed at the booth (structured intake): made once, shown first.
+  const intake = readContext(c.session.context).intake;
+  const patientPoints: CaseView['patientPoints'] = intake?.points?.length
+    ? {
+        points: intake.points,
+        confirmed: !!intake.confirmed,
+        disputed: !!intake.disputed,
+        storyUtteranceId: intake.storyUtteranceId ?? null,
+      }
+    : null;
+
   const view: CaseView = {
     id: c.id,
     viewerDoctorId: doctorId,
@@ -96,6 +107,7 @@ export const GET = withKeyHandling(async (_req: Request, ctx: RouteContext<'/api
       district: c.patient.district,
     },
     booth: { name: c.session.booth.name, district: c.session.booth.district },
+    patientPoints,
     package: pkg?.success ? pkg.data : null,
     considerations: cons?.success ? cons.data : null,
     vitals: c.session.vitals.map((v) => ({

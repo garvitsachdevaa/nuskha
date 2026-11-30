@@ -162,6 +162,7 @@ export function CaseView({ caseId }: { caseId: string }) {
       <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-3">
         {/* Left column */}
         <div className="space-y-4 lg:col-span-2">
+          {c.patientPoints && <PatientPoints data={c.patientPoints} onOpen={open} />}
           <Card>
             <p className="text-lg">{c.package?.oneLine ?? c.chiefComplaintEn}</p>
             <p className="mt-1 text-sm text-gray-500" lang={c.patient.language}>
@@ -327,6 +328,41 @@ function Card({ title, children }: { title?: string; children: ReactNode }) {
     <section className="rounded-lg border bg-white p-4 shadow-sm">
       {title && <h2 className="mb-2 font-semibold text-gray-800">{title}</h2>}
       {children}
+    </section>
+  );
+}
+
+/** The points the patient confirmed at the booth: the first thing the doctor reads. */
+function PatientPoints({
+  data,
+  onOpen,
+}: {
+  data: NonNullable<CaseViewData['patientPoints']>;
+  onOpen: (c: Citation) => void;
+}) {
+  const cite: Citation[] = data.storyUtteranceId
+    ? [{ kind: 'patient_statement', ref: data.storyUtteranceId, label: "Patient's story" }]
+    : [];
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-4">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold text-gray-800">What the patient told us</h2>
+        {data.disputed ? (
+          <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+            Patient said something was still wrong: check their own words
+          </span>
+        ) : data.confirmed ? (
+          <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Confirmed by the patient</span>
+        ) : (
+          <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Not confirmed</span>
+        )}
+        {cite.length > 0 && <Chips citations={cite} onOpen={onOpen} />}
+      </div>
+      <ul className="list-disc space-y-1 pl-5">
+        {data.points.map((p, i) => (
+          <li key={i}>{p}</li>
+        ))}
+      </ul>
     </section>
   );
 }

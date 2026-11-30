@@ -38,7 +38,9 @@ async function buildLines(sessionId: string): Promise<{ lines: ConfirmationLine[
   if (name) linesEn.push({ id: 'identify-name', field: 'name', textEn: `You said your name is ${name}.` });
   if (age !== undefined) linesEn.push({ id: 'identify-age', field: 'age', textEn: `You said you are ${age} years old.` });
 
-  const symptoms = ctx.symptomJson?.symptoms ?? [];
+  // Structured intake: the patient already confirmed their own points right after telling their
+  // story, so don't ask them to confirm the same symptoms again here.
+  const symptoms = ctx.intake?.confirmed ? [] : ctx.symptomJson?.symptoms ?? [];
   if (symptoms[0]) {
     const s = symptoms[0];
     const parts = [s.name, s.duration ? `for ${s.duration}` : null].filter(Boolean);
@@ -56,7 +58,7 @@ async function buildLines(sessionId: string): Promise<{ lines: ConfirmationLine[
       textEn: `You also mentioned ${s.name}.`,
     });
   }
-  for (const assoc of ctx.symptomJson?.associated ?? []) {
+  for (const assoc of ctx.intake?.confirmed ? [] : ctx.symptomJson?.associated ?? []) {
     linesEn.push({ id: `assoc-${assoc}`, field: 'symptom', textEn: `Yes: ${assoc}.` });
   }
 

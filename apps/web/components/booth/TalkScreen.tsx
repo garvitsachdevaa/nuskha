@@ -1,8 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import type { UtteranceResponse } from '@nuskha/contracts';
 import { KeyNotSet } from '@/components/KeyNotSet';
-import { postTap, postUtteranceAudio } from './api';
+import { fetchIntakePoints, postOpening, postTap, postUtteranceAudio, type IntakePoints } from './api';
 import { playAudio } from './audio';
 import { usePushToTalk } from './usePushToTalk';
 import { BigButton, BilingualPrompt } from './ui';
@@ -26,6 +25,8 @@ export function TalkScreen({
   );
   const [busy, setBusy] = useState(false);
   const [readBack, setReadBack] = useState<{ text: string; field: string } | null>(null);
+  // Structured intake: the bullet points of what the patient said, shown for them to confirm.
+  const [points, setPoints] = useState<IntakePoints | null>(null);
   const [typed, setTyped] = useState('');
   const [keyBanner, setKeyBanner] = useState<{ key: string; feature: string } | null>(null);
   const chatRef = useRef<HTMLDivElement | null>(null);
@@ -49,6 +50,22 @@ export function TalkScreen({
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' });
   }, [bubbles.length]);
 
+  // Structured intake: speak the one detailed opening question when the conversation starts.
+  // The server returns the same prompt on a refresh, so this never asks twice.
+  useEffect(() => {
+    if (initialPrompt) return;
+    let cancelled = false;
+    (async () => {
+      const r = await postOpening(sessionId);
+      if (cancelled || !r.ok || !r.data.text) return;
+      setBubbles((prev) => (prev.length ? prev : [{ who: 'ai', text: r.data.text }]));
+      if (r.data.audioUrl) await playAudio(r.data.audioUrl);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, initialPrompt]);
+
   function pushBubble(b: Bubble) {
     setBubbles((prev) => [...prev, b]);
   }
@@ -61,9 +78,18 @@ export function TalkScreen({
     }
     const data = r.data;
     if (data.transcript) pushBubble({ who: 'patient', text: data.transcript });
-    if (data.replyText) pushBubble({ who: 'ai', text: data.replyText });
-    if (data.replyAudioUrl) await playAudio(data.replyAudioUrl);
+    const isPoints = data.readBack?.field === 'summary';
+    if (isPoints) {
+      // The points card replaces the chat bubble; the audio still reads every point aloud.
+      const p = await fetchIntakePoints(sessionId);
+      setPoints(p.ok ? p.data : null);
+      if (!p.ok && data.replyText) pushBubble({ who: 'ai', text: data.replyText });
+    } else {
+      setPoints(null);
+      if (data.replyText) pushBubble({ who: 'ai', text: data.replyText });
+    }
     setReadBack(data.readBack ?? null);
+    if (data.replyAudioUrl) await playAudio(data.replyAudioUrl);
     onStateChange(data.state, Boolean(data.emergency));
   }
 
@@ -109,7 +135,35 @@ export function TalkScreen({
         {busy ? <p className="text-center text-neutral-500">{pleaseWait}</p> : null}
       </div>
 
-      {readBack ? (
+      {readBack?.field === 'summary' && points ? (
+        <div className="space-y-5 rounded-2xl border-2 border-blue-200 bg-white p-6">
+          <div>
+            <h2 className="text-3xl font-semibold text-neutral-900">{points.labels.title}</h2>
+            {points.labels.title !== points.labels.titleEn ? (
+              <p className="text-base text-neutral-500">{points.labels.titleEn}</p>
+            ) : null}
+          </div>
+          <ul className="space-y-3">
+            {points.points.map((p, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="mt-1 text-2xl text-blue-600">•</span>
+                <span>
+                  <span className="block text-2xl leading-snug text-neutral-900">{p.patient}</span>
+                  {p.patient !== p.en ? <span className="block text-base text-neutral-500">{p.en}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="grid grid-cols-2 gap-6">
+            <BigButton onClick={() => sendTap('YES')} variant="yes" disabled={busy}>
+              ✅ {tapYes}
+            </BigButton>
+            <BigButton onClick={() => sendTap('NO')} variant="no" disabled={busy}>
+              ✏️ {points.labels.change}
+            </BigButton>
+          </div>
+        </div>
+      ) : readBack ? (
         <div className="space-y-4">
           <BilingualPrompt primary={readBack.text} />
           <div className="grid grid-cols-2 gap-6">

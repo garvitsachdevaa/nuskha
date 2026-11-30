@@ -1,5 +1,6 @@
 import type { LlmJsonArgs, LlmProvider } from './types';
 import intake from './fixtures/intake.json';
+import structuredIntake from './fixtures/structured-intake.json';
 import redflag from './fixtures/redflag.json';
 import questionPlanner from './fixtures/question-planner.json';
 import reportSummary from './fixtures/report-summary.json';
@@ -21,6 +22,7 @@ import correction from './fixtures/correction.json';
  */
 export const MOCK_FIXTURES: Record<string, unknown> = {
   intake,
+  'structured-intake': structuredIntake,
   redflag,
   'question-planner': questionPlanner,
   'report-summary': reportSummary,

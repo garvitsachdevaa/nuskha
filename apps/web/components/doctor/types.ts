@@ -90,6 +90,11 @@ export type CaseView = {
   accessExpiresAt: string;
   patient: { id: string; name: string; age: number; sex: string; language: string; village: string | null; district: string };
   booth: { name: string; district: string };
+  /**
+   * What the patient told the booth, as short points they confirmed (or disputed) on screen.
+   * Shown to the doctor before everything else. null for cases from before structured intake.
+   */
+  patientPoints: { points: string[]; confirmed: boolean; disputed: boolean; storyUtteranceId: string | null } | null;
   /** null if the case package is missing or failed validation. */
   package: CasePackage | null;
   /** Doctor-only (R3). Never forwarded to booth/patient/telephony. */

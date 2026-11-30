@@ -1,6 +1,6 @@
 import type { SpeechToText, TextToSpeech, Translator } from './types';
 import type { LangCode } from '@nuskha/contracts';
-import { toWav16k } from './audio';
+import { splitWav16k, toWav16k } from './audio';
 import { requireKey } from '../keys';
 
 const BASE = 'https://api.sarvam.ai';
@@ -13,24 +13,33 @@ function envSpeaker(): string | undefined {
   return v;
 }
 
+/** One Sarvam request: must be under its 30-second limit. */
+async function sarvamSttOnce(wav: Buffer, language: LangCode | undefined): Promise<{ transcript: string; language_code?: string }> {
+  const form = new FormData();
+  form.append('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'audio.wav');
+  form.append('model', process.env.SARVAM_STT_MODEL ?? 'saarika:v2.5');
+  form.append('language_code', language ?? 'unknown');
+  const r = await fetch(`${BASE}/speech-to-text`, {
+    method: 'POST',
+    headers: { 'api-subscription-key': key() },
+    body: form,
+  });
+  if (!r.ok) throw new Error(`Sarvam STT ${r.status}: ${await r.text()}`);
+  return (await r.json()) as { transcript: string; language_code?: string };
+}
+
 export const sarvamStt: SpeechToText = {
   async stt(audio, { language, mimeType }) {
     const wav = mimeType.includes('wav') ? audio : await toWav16k(audio);
-    const form = new FormData();
-    form.append('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'audio.wav');
-    form.append('model', process.env.SARVAM_STT_MODEL ?? 'saarika:v2.5');
-    form.append('language_code', language ?? 'unknown');
-    const r = await fetch(`${BASE}/speech-to-text`, {
-      method: 'POST',
-      headers: { 'api-subscription-key': key() },
-      body: form,
-    });
-    if (!r.ok) throw new Error(`Sarvam STT ${r.status}: ${await r.text()}`);
-    const j = (await r.json()) as { transcript: string; language_code?: string };
+    // Sarvam's real-time API rejects clips over 30 s, and a patient's whole story is often longer:
+    // transcribe ~25 s pieces (cut at quiet moments) in parallel and join them in order.
+    const parts = splitWav16k(wav, 25);
+    const results = await Promise.all(parts.map((p) => sarvamSttOnce(p, language)));
+    const text = results.map((j) => j.transcript.trim()).filter(Boolean).join(' ');
     // Sarvam may not return a confidence score; use a neutral value and rely on read-back (R6).
     return {
-      text: j.transcript,
-      language: (j.language_code ?? language ?? 'hi-IN') as LangCode,
+      text,
+      language: (results[0]?.language_code ?? language ?? 'hi-IN') as LangCode,
       confidence: 0.8,
     };
   },

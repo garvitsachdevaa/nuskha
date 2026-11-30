@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { fetchJson } from '@/lib/fetchJson';
+import { nextFor } from './next-for';
 
 type Tab = 'staff' | 'patient';
 type LoginOk = { ok: true; home: string };
@@ -28,6 +29,7 @@ function safeNext(next: string | null): string | null {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
 }
 
+
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -52,7 +54,7 @@ export function LoginForm() {
   }, []);
 
   function done(home: string) {
-    router.push(next ?? home);
+    router.push(nextFor(next, home));
     router.refresh();
   }
 

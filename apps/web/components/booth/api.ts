@@ -74,6 +74,24 @@ export function postUtteranceAudio(id: string, audio: Blob): Promise<FetchJsonRe
   });
 }
 
+/** The structured intake's one detailed opening question, in the patient's language. */
+export function postOpening(
+  id: string,
+): Promise<FetchJsonResult<{ text: string; audioUrl: string; state: string }>> {
+  return fetchJson(`/api/booth/sessions/${id}/opening`, { method: 'POST' });
+}
+
+export type IntakePoints = {
+  points: { en: string; patient: string }[];
+  confirmed: boolean;
+  labels: { title: string; titleEn: string; change: string; changeEn: string };
+};
+
+/** The bullet points of what the patient said, for them to confirm or change. */
+export function fetchIntakePoints(id: string): Promise<FetchJsonResult<IntakePoints>> {
+  return fetchJson(`/api/booth/sessions/${id}/intake-points`);
+}
+
 export function postTap(
   id: string,
   answer: 'YES' | 'NO' | number | string,
