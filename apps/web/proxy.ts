@@ -2,19 +2,20 @@
 // Pages only: API routes protect themselves with requireRole().
 // Always public: /, /login, /verify/*, /api/status, /api/config, /api/health.
 import { NextResponse, type NextRequest } from 'next/server';
-import { SESSION_COOKIE, verifySession, type Session } from './lib/session';
+import { AREA_COOKIE, SESSION_COOKIE, areaOf, verifySession, type Area, type Session } from './lib/session';
 
-type Rule = { prefix: string; allow: (s: Session) => boolean };
+// Each area has its own login cookie (see lib/session.ts), so a rule names the area(s) whose login counts.
+type Rule = { prefix: string; areas: Area[]; allow: (s: Session) => boolean };
 
 const staff = (...roles: string[]) => (s: Session) => s.kind === 'staff' && roles.includes(s.role);
 
 const RULES: Rule[] = [
-  { prefix: '/booth', allow: staff('OPERATOR') },
-  { prefix: '/doctor', allow: staff('DOCTOR') },
-  { prefix: '/gov', allow: staff('GOV_ADMIN', 'SURVEILLANCE_OFFICER') },
-  { prefix: '/patient', allow: (s) => s.kind === 'patient' },
+  { prefix: '/booth', areas: ['booth'], allow: staff('OPERATOR') },
+  { prefix: '/doctor', areas: ['doctor'], allow: staff('DOCTOR') },
+  { prefix: '/gov', areas: ['gov'], allow: staff('GOV_ADMIN', 'SURVEILLANCE_OFFICER') },
+  { prefix: '/patient', areas: ['patient'], allow: (s) => s.kind === 'patient' },
   // Printed prescription (Abhinav, A5): booth operator or doctor.
-  { prefix: '/rx', allow: staff('OPERATOR', 'DOCTOR') },
+  { prefix: '/rx', areas: ['booth', 'doctor'], allow: staff('OPERATOR', 'DOCTOR') },
 ];
 
 const matches = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
@@ -31,8 +32,13 @@ export async function proxy(req: NextRequest) {
   const rule = RULES.find((r) => matches(path, r.prefix));
   if (!rule) return NextResponse.next();
 
-  const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
-  if (session && rule.allow(session)) return NextResponse.next();
+  // This area's own login, or the old single cookie if it belongs to this area.
+  for (const area of rule.areas) {
+    const own = await verifySession(req.cookies.get(AREA_COOKIE[area])?.value);
+    if (own && rule.allow(own)) return NextResponse.next();
+  }
+  const legacy = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+  if (legacy && rule.areas.includes(areaOf(legacy)) && rule.allow(legacy)) return NextResponse.next();
 
   const login = new URL('/login', req.url);
   login.searchParams.set('next', path + req.nextUrl.search);

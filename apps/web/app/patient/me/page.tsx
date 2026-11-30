@@ -51,7 +51,7 @@ export default async function PatientMePage() {
         <span className="font-semibold">{t('patient.profile.language')}</span>
         <PatientLanguage current={lang} title={t('patient.profile.language')} englishOnly={t('patient.shownInEnglish')} />
       </Card>
-      <LogoutButton label={t('patient.profile.logout')} className="self-start" />
+      <LogoutButton label={t('patient.profile.logout')} className="self-start" area="patient" />
     </>
   );
 }

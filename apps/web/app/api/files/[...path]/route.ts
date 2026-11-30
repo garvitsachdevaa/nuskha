@@ -11,7 +11,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@nuskha/db';
 import { canAccessCase } from '@nuskha/domain';
-import { getSession, type Session } from '@/lib/auth';
+import { getSessions, type Session } from '@/lib/auth';
 import { audit } from '@/lib/audit';
 import { readStored, storedPath } from '@/lib/storage';
 
@@ -128,17 +128,23 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
   if (!storedPath(rel)) return notFound();
 
   const folder = parts[0] ?? '';
-  const session = await getSession();
+  // Every login in this browser (booth staff and a doctor can be logged in side by side): the file
+  // opens if any of them may see it.
+  const sessions = await getSessions();
   const demoMode = process.env.DEMO_MODE !== 'false';
 
   if (folder === 'tts') {
     // Generated speech: the phone simulator plays it without a login (demo mode only).
-    if (!session && !demoMode) return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
+    if (!sessions.length && !demoMode) return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
   } else {
-    if (!session) return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
+    if (!sessions.length) return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
     const rule = RULES[folder];
     if (rule) {
-      const denied = await rule(`/api/files/${rel}`, session);
+      let denied: Response | null = null;
+      for (const session of sessions) {
+        denied = await rule(`/api/files/${rel}`, session);
+        if (!denied) break;
+      }
       if (denied) return denied;
     }
   }

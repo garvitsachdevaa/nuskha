@@ -19,5 +19,5 @@ export function isUnauthenticated(r: FetchJsonResult<unknown>): boolean {
 }
 
 export async function logout(): Promise<void> {
-  await fetchJson('/api/auth/logout', { method: 'POST' });
+  await fetchJson('/api/auth/logout?area=doctor', { method: 'POST' });
 }

@@ -113,3 +113,17 @@ export async function loadPrintable(
     },
   };
 }
+
+/**
+ * The same, trying each login this browser has that may print (booth staff, then the doctor): each area
+ * has its own login, so a booth and a doctor can be logged in side by side.
+ */
+export async function loadPrintableForAny(id: string, sessions: (Session | null)[]) {
+  let last = await loadPrintable(id, null);
+  for (const s of sessions) {
+    if (!s) continue;
+    last = await loadPrintable(id, s);
+    if (last.ok) return last;
+  }
+  return last;
+}

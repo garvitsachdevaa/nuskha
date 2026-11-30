@@ -261,7 +261,8 @@
       "stay": "Please stay seated. Any question from the doctor will play here.",
       "doctorAsking": "The doctor is asking",
       "sent": "Your answer was sent to the doctor.",
-      "sending": "Sending your answer…"
+      "sending": "Sending your answer…",
+      "answerFailed": "Your answer did not reach the doctor. Please say it again."
     },
     "rxReady": {
       "title": "Your prescription is printing.",

@@ -12,7 +12,7 @@ import { isUntranslated, stripLegacyTag } from '@/components/shared/translation'
 import { DEPARTMENT_LINE, Monogram } from '@/components/shared/Wordmark';
 import { getSession } from '@/lib/auth';
 import { fmtDate, fmtTime } from '@/lib/fmt';
-import { loadPrintable, type PrintableItem } from '../../_lib/print-data';
+import { loadPrintableForAny, type PrintableItem } from '../../_lib/print-data';
 import { EN, labelsFor, type RxLabels } from '../../_lib/labels';
 import { AutoPrint, PrintButton } from './PrintControls';
 import './print.css';
@@ -29,7 +29,7 @@ export default async function PrintPage({ params, searchParams }: PageProps<'/rx
   const thermal = sp.format === 'thermal';
   const autoprint = sp.autoprint === '1';
 
-  const res = await loadPrintable(id, await getSession());
+  const res = await loadPrintableForAny(id, [await getSession('booth'), await getSession('doctor')]);
   // Not signed (R4), not yours, or no session: all look the same, so drafts and other cases can't be probed.
   if (!res.ok) notFound();
   const rx = res.data;

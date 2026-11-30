@@ -21,7 +21,7 @@ export function WaitingScreen({ sessionId, state, onRxReady }: { sessionId: stri
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(state !== 'CASE_SUBMITTED');
   const [question, setQuestion] = useState<DoctorQ | null>(null);
-  const [answer, setAnswer] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [answer, setAnswer] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
 
@@ -61,7 +61,7 @@ export function WaitingScreen({ sessionId, state, onRxReady }: { sessionId: stri
       setAnswer('sent');
       setQuestion(null);
     } else {
-      setAnswer('idle');
+      setAnswer('failed'); // shown to the patient too, not only in the operator drawer
       setOperatorNote(`Answer upload failed: ${'keyNotSet' in r ? `key not set ${r.keyNotSet.key}` : r.error}. Ask the patient to answer again.`);
     }
   }
@@ -90,6 +90,11 @@ export function WaitingScreen({ sessionId, state, onRxReady }: { sessionId: stri
         </span>
         <Prompt text={question.text} />
         <VoiceOrb onAudio={(b) => void sendAnswer(b)} busy={answer === 'sending'} />
+        {answer === 'failed' && (
+          <p role="alert" className="max-w-2xl rounded-lg border border-priority-border bg-priority-bg px-5 py-3 text-center text-title font-semibold">
+            {t('booth.waiting.answerFailed')}
+          </p>
+        )}
       </div>
     );
   }
