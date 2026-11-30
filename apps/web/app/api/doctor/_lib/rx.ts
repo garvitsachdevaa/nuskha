@@ -14,7 +14,7 @@ import {
 import { LANG_NAMES, type LangCode } from '@nuskha/contracts';
 import type { ExplainerInput } from '@nuskha/agents';
 import type { RxPreview, RxView } from '@/components/doctor/types';
-import { isLang } from './speech';
+import { visitLanguage } from './visit-language';
 
 export const rxInclude = {
   items: { orderBy: { id: 'asc' } },
@@ -27,6 +27,7 @@ export const rxInclude = {
       isFirstConsult: true,
       assignedDoctorId: true,
       sessionId: true,
+      session: { select: { language: true } },
       patient: { select: { id: true, name: true, preferredLanguage: true, sex: true, age: true } },
     },
   },
@@ -57,8 +58,9 @@ export function readMeta(rx: { status: string; callScript: Prisma.JsonValue }): 
 
 export const metaJson = (m: DraftMeta) => m as unknown as Prisma.InputJsonValue;
 
+/** The language the patient used at the booth for this visit, else their saved preference. */
 export function patientLang(rx: RxRecord): LangCode {
-  return isLang(rx.case.patient.preferredLanguage) ? rx.case.patient.preferredLanguage : 'hi-IN';
+  return visitLanguage(rx.case.session?.language, rx.case.patient.preferredLanguage);
 }
 
 export function currentHash(rx: RxRecord): string {

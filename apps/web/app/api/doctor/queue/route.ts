@@ -20,7 +20,7 @@ export const GET = withKeyHandling(async () => {
     where: { assignedDoctorId: doctorId, status: { in: [...ACTIVE_STATUSES] } },
     include: {
       patient: { select: { name: true, age: true, sex: true, preferredLanguage: true } },
-      session: { select: { booth: { select: { name: true } } } },
+      session: { select: { language: true, booth: { select: { name: true } } } },
       accessGrants: {
         where: { doctorId, revokedAt: null },
         orderBy: { expiresAt: 'desc' },
@@ -37,7 +37,7 @@ export const GET = withKeyHandling(async () => {
       status: c.status,
       chiefComplaint: c.chiefComplaintEn,
       specialtyRequired: c.specialtyRequired,
-      patient: { firstName: c.patient.name.trim().split(/\s+/)[0] ?? '', age: c.patient.age, sex: c.patient.sex, language: c.patient.preferredLanguage },
+      patient: { firstName: c.patient.name.trim().split(/\s+/)[0] ?? '', age: c.patient.age, sex: c.patient.sex, language: c.session.language ?? c.patient.preferredLanguage },
       boothName: c.session.booth.name,
       assignedAt: c.assignedAt?.toISOString() ?? null,
       slaDueAt: c.slaDueAt?.toISOString() ?? null,

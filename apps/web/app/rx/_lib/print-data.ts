@@ -61,7 +61,7 @@ export async function loadPrintable(
           id: true,
           assignedDoctorId: true,
           patient: { select: { name: true, age: true, sex: true, preferredLanguage: true } },
-          session: { select: { boothId: true, booth: { select: { name: true, district: true, state: true } } } },
+          session: { select: { boothId: true, language: true, booth: { select: { name: true, district: true, state: true } } } },
         },
       },
     },
@@ -82,7 +82,7 @@ export async function loadPrintable(
       id: rx.id,
       qrToken: rx.qrToken,
       signedAt: rx.signedAt.toISOString(),
-      language: rx.case.patient.preferredLanguage, // labels; instructions are in it only if translationAvailable
+      language: rx.case.session.language ?? rx.case.patient.preferredLanguage, // this visit's language; instructions are in it only if translationAvailable
       translationAvailable: script.translationAvailable ?? false,
       labels: script.labels ?? null,
       // Signature snapshot taken at signing; falls back to the profile for prescriptions signed before A5.

@@ -20,6 +20,15 @@ const Body = z.object({
   confirmed: z.boolean().optional(),
 });
 
+/**
+ * The patient picked a language at the booth for this visit: remember it as their preferred language,
+ * so the doctor's questions, the prescription explanation, calls and the patient app all follow it.
+ */
+async function rememberLanguage(patientId: string, language: string | null) {
+  if (!language) return;
+  await prisma.patient.updateMany({ where: { id: patientId, NOT: { preferredLanguage: language } }, data: { preferredLanguage: language } });
+}
+
 export const POST = withKeyHandling(
   async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
     const { id } = await ctx.params;
@@ -64,6 +73,7 @@ export const POST = withKeyHandling(
     if (patientId) {
       const existing = await prisma.patient.findUnique({ where: { id: patientId } });
       if (!existing) return NextResponse.json({ error: 'PATIENT_NOT_FOUND' }, { status: 404 });
+      await rememberLanguage(existing.id, g.session.language);
       const phone = phoneIn ?? existing.phone;
       const updated = await transition(id, g.session.state, 'CHIEF_COMPLAINT', {
         patientId: existing.id,
@@ -123,6 +133,7 @@ export const POST = withKeyHandling(
       });
     }
 
+    await rememberLanguage(linked.id, g.session.language);
     const updated = await transition(id, g.session.state, 'CHIEF_COMPLAINT', {
       patientId: linked.id,
       context: {
