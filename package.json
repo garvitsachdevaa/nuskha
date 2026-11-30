@@ -16,7 +16,8 @@
     "db:studio": "pnpm --filter @nuskha/db studio",
     "format": "prettier --write .",
     "up": "docker compose up --build",
-    "down": "docker compose down"
+    "down": "docker compose down",
+    "start:web": "pnpm --filter @nuskha/db run deploy-and-seed && pnpm --filter @nuskha/web start"
   },
   "devDependencies": {
     "@nuskha/contracts": "workspace:*",

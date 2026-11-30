@@ -34,7 +34,7 @@ export default async function PrintPage({ params, searchParams }: PageProps<'/rx
   if (!res.ok) notFound();
   const rx = res.data;
   const L = labelsFor(rx.language, rx.labels) ?? undefined; // patient-language labels (undefined for English)
-  const base = process.env.APP_BASE_URL || 'http://localhost:3000';
+  const base = process.env.APP_BASE_URL?.trim().replace(/\/+$/, '') || 'http://localhost:3000';
   const qr = await QRCode.toDataURL(`${base.replace(/\/$/, '')}/verify/${rx.qrToken}`, { margin: 1, width: 320, errorCorrectionLevel: 'M' });
   const signed = new Date(rx.signedAt);
   const anyUntranslated = rx.items.some((i) => isUntranslated(i.instructionsPatient)) || isUntranslated(rx.advicePatient);
