@@ -1,6 +1,6 @@
 import type { SpeechToText, TextToSpeech } from './types';
 import type { LangCode } from '@nuskha/contracts';
-import { requireKey } from '../keys';
+import { KeyNotSetError, requireKey } from '../keys';
 import { toWav16k } from './audio';
 
 const BASE = 'https://api.elevenlabs.io/v1';
@@ -10,12 +10,13 @@ function voiceFor(language: LangCode): string {
     language === 'te-IN'
       ? process.env.ELEVENLABS_VOICE_ID_TE
       : process.env.ELEVENLABS_VOICE_ID_HI;
-  if (!id || /^your-/i.test(id)) {
-    throw new Error(
-      `ElevenLabs voice id for ${language} not set (ELEVENLABS_VOICE_ID_${language === 'te-IN' ? 'TE' : 'HI'})`,
-    );
+  const trimmed = id?.trim();
+  if (!trimmed || /^your-/i.test(trimmed)) {
+    // A missing voice id is configuration, like a missing key: KeyNotSetError lets auto mode
+    // fall through to the next TTS vendor instead of failing the whole spoken reply.
+    throw new KeyNotSetError(`ELEVENLABS_VOICE_ID_${language === 'te-IN' ? 'TE' : 'HI'}`, `ElevenLabs voice for ${language}`);
   }
-  return id;
+  return trimmed;
 }
 
 export const elevenTts: TextToSpeech = {
