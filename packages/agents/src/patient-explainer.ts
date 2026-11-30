@@ -99,6 +99,7 @@ export async function explainPrescription(
     )}`,
     schema: ExplainerOutputSchema,
     maxTokens: 4000,
+    effort: 'low', // explain the given prescription; low keeps Indian-language text correct and fast
   });
   const v = validateExplainer(out, input.items.map((i) => i.id), findUnexpectedMedicine);
   return v.ok ? { output: out } : { output: null, reason: v.reason };

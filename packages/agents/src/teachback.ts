@@ -24,6 +24,7 @@ export async function checkTeachback(
     user: `PRESCRIPTION ITEM: ${args.itemDescription}\nPATIENT SAID (English): ${args.patientWordsEn}`,
     schema: TeachbackSchema,
     maxTokens: 300,
+    effort: 'low', // a three-way check of the patient's words, not open reasoning
   });
   return r.result;
 }

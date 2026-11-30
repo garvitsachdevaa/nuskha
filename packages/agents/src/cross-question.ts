@@ -126,6 +126,7 @@ export async function crossQuestion(
     user: `QUESTION: ${args.questionEn}\nSOURCES:\n${renderSources(args.sources)}`,
     schema: CrossQuestionOutputSchema,
     maxTokens: 2000,
+    effort: 'low', // answer only from the given, cited case data
   });
   return enforceCitations(raw, args.sources);
 }

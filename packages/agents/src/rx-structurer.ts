@@ -26,5 +26,6 @@ export async function structureDictation(dictation: string, llm: LlmProvider = p
     user: `DICTATION:\n${dictation}`,
     schema: RxDraftSchema,
     maxTokens: 3000,
+    effort: 'low', // structure what the doctor said; no open reasoning (was ~40 s per try at default)
   });
 }
